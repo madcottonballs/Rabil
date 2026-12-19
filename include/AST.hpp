@@ -138,6 +138,25 @@ public:
         : value(std::move(value)) {}
 };
 
+class CharLiteral : public Expression {
+public:
+    char value;
+
+    explicit CharLiteral(char value)
+        : value(std::move(value)) {}
+};
+
+class ArrayDec : public Expression {
+public:
+    int numOfElements;
+    std::string type;
+
+    explicit ArrayDec(int numOfElements, std::string type)
+        : numOfElements(std::move(numOfElements)), type(std::move(type)) {}
+};
+
+
+
 
 // ============================================================
 // VARIABLE EXPRESSIONS
@@ -248,6 +267,19 @@ public:
         : name(std::move(name)),
           newValue(std::move(newValue)) {}
 };
+
+class IndexedVariableReassignment : public Statement {
+public:
+    std::string name;
+    std::unique_ptr<Expression> newValue;
+    std::unique_ptr<Expression> index;
+
+    IndexedVariableReassignment(std::string name, std::unique_ptr<Expression> newValue, std::unique_ptr<Expression> index)
+        : name(std::move(name)),
+          newValue(std::move(newValue)),
+          index(std::move(index)) {}
+};
+
 
 class CompoundAdd : public Statement {
 public:

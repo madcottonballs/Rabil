@@ -4,8 +4,10 @@
 
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Constants.h>
+#include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/Function.h>
 #include <llvm/IR/IRBuilder.h>
+#include <llvm/IR/Instructions.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
 #include <llvm/Support/raw_ostream.h>
@@ -30,6 +32,9 @@ private:
     llvm::IRBuilder<> builder{context};
     std::unique_ptr<llvm::Module> module;
     std::unordered_map<std::string, llvm::AllocaInst*> variables;
+    // LLVM uses opaque pointers, so a pointer value does not tell us what it
+    // points to. Keep the fixed-size array type beside each array variable.
+    std::unordered_map<std::string, llvm::ArrayType*> arrayVariables;
 
     bool currentBlockIsTerminated() const;
     llvm::FunctionCallee getPrintf();
@@ -50,6 +55,8 @@ private:
     llvm::Function* declareFunction(const FunctionDecStatement& definition);
     void generateFunctionBody(const FunctionDecStatement& definition);
     llvm::Value* generateStatement(const Statement& statement);
+    llvm::Value* generateScalarVariableReassignment(const VariableReassignment* reassignment);
+    llvm::Value* generateIndexedVariableReassignment(const IndexedVariableReassignment* definition);
     llvm::Value* generateIf(const IfStatement* definition);
     llvm::Value* generateIfElse(const IfElseStatement* definition);
     llvm::Value* generateWhile(const WhileStatement* definition);

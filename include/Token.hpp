@@ -12,6 +12,8 @@ enum class TokenType {
     i16,
     i32,
     i64,
+    Char,
+    X,
 
     // Keywords
     Let,
@@ -64,6 +66,8 @@ enum class TokenType {
     RightCurly,
     Exclaim,
     Comma,
+    LeftSquare,
+    RightSquare,
 
     // Special
     EndOfFile,

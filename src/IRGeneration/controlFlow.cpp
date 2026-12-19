@@ -48,6 +48,8 @@ void rabil::detail::CodeGenerator::generateFunctionBody(const FunctionDecStateme
 
     auto savedVariables = std::move(variables);
     variables.clear();
+    auto savedArrayVariables = std::move(arrayVariables);
+    arrayVariables.clear();
     auto parameterName = definition.paramNames.begin();
     for (llvm::Argument& argument : function->args()) {
         llvm::AllocaInst* slot =
@@ -67,6 +69,7 @@ void rabil::detail::CodeGenerator::generateFunctionBody(const FunctionDecStateme
         );
     }
     variables = std::move(savedVariables);
+    arrayVariables = std::move(savedArrayVariables);
 }
 
 llvm::Value* rabil::detail::CodeGenerator::generateIf(const IfStatement* definition) {

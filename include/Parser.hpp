@@ -44,6 +44,7 @@ private:
     std::unique_ptr<Statement> parseWhileStatement();
     std::unique_ptr<Statement> parseAnyLoopStatement();
     std::unique_ptr<Statement> parseCompoundStatement(std::string operation);
+    std::unique_ptr<Statement> parseIndexedReassignStatement();
     
     std::vector<std::unique_ptr<Statement>> helper_FindClosingCurly();
 

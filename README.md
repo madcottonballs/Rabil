@@ -11,7 +11,7 @@ How to compile Rabil files:
 To toggle inline suggestions, go to View > command palatte > search "inline suggestions"
 
 Need to implement:
-    **Control flow**
+    **Support for indexed reassignment for strings** 
 
 LLVM IR generation:
     Build with "cmake --build build --config Debug"

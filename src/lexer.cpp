@@ -31,6 +31,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokens.emplace_back(TokenType::Input, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "nop") {
         tokens.emplace_back(TokenType::Nop, tokenBeingBuilt);
+    } else if (tokenBeingBuilt == "x") {
+        tokens.emplace_back(TokenType::X, tokenBeingBuilt);
 //========================================= Operators =========================================
     } else if (tokenBeingBuilt == "->") {
         tokens.emplace_back(TokenType::Arrow, tokenBeingBuilt);
@@ -80,7 +82,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokenBeingBuilt == "i64" ||
         tokenBeingBuilt == "string" ||
         tokenBeingBuilt == "float" || 
-        tokenBeingBuilt == "bool") 
+        tokenBeingBuilt == "bool" || 
+        tokenBeingBuilt == "char") 
         {
         tokens.emplace_back(TokenType::TypeRef, tokenBeingBuilt);
     } else {
@@ -233,6 +236,16 @@ std::vector<Token> Lexer::tokenize(std::string source) {
                 tokenBeingBuilt.clear();
                 tokens.emplace_back(TokenType::RightCurly, "}");
                 break;
+            case '[':
+                tokens = closePreviousToken(tokens, tokenBeingBuilt);
+                tokenBeingBuilt.clear();
+                tokens.emplace_back(TokenType::LeftSquare, "[");
+                break;
+            case ']':
+                tokens = closePreviousToken(tokens, tokenBeingBuilt);
+                tokenBeingBuilt.clear();
+                tokens.emplace_back(TokenType::RightSquare, "[");
+                break;
             case ',':
                 tokens = closePreviousToken(tokens, tokenBeingBuilt);
                 tokenBeingBuilt.clear();
@@ -313,7 +326,7 @@ std::vector<Token> Lexer::tokenize(std::string source) {
                 break;
             case '\'':
                 if (inChar) { // means this is the end quotation mark, meaning the token being built has reached the end and can be added to the tokens vector
-                    tokens.emplace_back(TokenType::String, tokenBeingBuilt);
+                    tokens.emplace_back(TokenType::Char, tokenBeingBuilt);
                     tokenBeingBuilt.clear();
                     inChar = false;
                 } else { // means it's the start of a char

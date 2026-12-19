@@ -24,31 +24,38 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
             builder.CreateAlloca(initialValue->getType(), nullptr, declaration->name);
         builder.CreateStore(initialValue, slot);
         variables.emplace(declaration->name, slot);
+
+        // An array expression evaluates to a pointer to its stack storage.
+        // Remember the actual array type so print(arrayName) can recover the
+        // element type and length later. Opaque LLVM pointers carry neither.
+        if (dynamic_cast<const ArrayDec*>(declaration->initializer.get())) {
+            auto* arrayStorage = llvm::dyn_cast<llvm::AllocaInst>(initialValue);
+            if (!arrayStorage) {
+                throw std::runtime_error(
+                    "array definition did not produce stack storage"
+                );
+            }
+            auto* arrayType = llvm::dyn_cast<llvm::ArrayType>(
+                arrayStorage->getAllocatedType()
+            );
+            if (!arrayType) {
+                throw std::runtime_error(
+                    "array definition did not produce an LLVM array type"
+                );
+            }
+            arrayVariables.emplace(declaration->name, arrayType);
+        }
         return nullptr;
     }
     // variable reassignment
     if (const auto* reassignment =
             dynamic_cast<const VariableReassignment*>(&statement)) { // reassignment is an instance of the VariableReassignment class
+        return generateScalarVariableReassignment(reassignment);
+    }
 
-
-        auto locationOfVarNameInHash = variables.find(reassignment->name);
-        if (locationOfVarNameInHash == variables.end()) {
-            throw std::runtime_error(
-                "variable '" + reassignment->name + "' was attempted to be reassigned, but was not declared"
-            );
-        }
-
-        llvm::Value* newValue =
-            generateExpression(*reassignment->newValue);
-        llvm::AllocaInst* slot = locationOfVarNameInHash->second;
-        if (newValue->getType() != slot->getAllocatedType()) {
-            throw std::runtime_error(
-                "cannot assign a value of a different type to variable '" +
-                reassignment->name + "'"
-            );
-        }
-        builder.CreateStore(newValue, slot);
-        return nullptr;
+    if (const auto* indexedReassignment =
+            dynamic_cast<const IndexedVariableReassignment*>(&statement)) {
+        return generateIndexedVariableReassignment(indexedReassignment);
     }
 
     if (const auto* comadd = // compound add
@@ -221,6 +228,144 @@ llvm::Value* rabil::detail::CodeGenerator::generateCompound(
 
     builder.CreateStore(combined, slot);                                                        // store the combined value in the variable
     return combined;
+}
+
+llvm::Value* rabil::detail::CodeGenerator::generateScalarVariableReassignment(const VariableReassignment* reassignment) {
+    auto locationOfVarNameInHash = variables.find(reassignment->name);
+    if (locationOfVarNameInHash == variables.end()) {
+        throw std::runtime_error(
+            "variable '" + reassignment->name + "' was attempted to be reassigned, but was not declared"
+        );
+    }
+
+    llvm::Value* newValue =
+        generateExpression(*reassignment->newValue);
+    llvm::AllocaInst* slot = locationOfVarNameInHash->second;
+    if (newValue->getType() != slot->getAllocatedType()) {
+        throw std::runtime_error(
+            "cannot assign a value of a different type to variable '" +
+            reassignment->name + "'"
+        );
+    }
+    builder.CreateStore(newValue, slot);
+
+    // Save a source variable's array type before erasing the destination
+    // entry. This also handles self-assignment such as `items = items`.
+    llvm::ArrayType* assignedArrayType = nullptr;
+    if (const auto* sourceVariable =
+            dynamic_cast<const VariableExpression*>(
+                reassignment->newValue.get())) {
+        const auto sourceArray = arrayVariables.find(sourceVariable->name);
+        if (sourceArray != arrayVariables.end()) {
+            assignedArrayType = sourceArray->second;
+        }
+    }
+
+    // Keep array type information in step with reassignment. If the
+    // right side is a different kind of value, this name is no longer
+    // known to refer to an array for printing purposes.
+    arrayVariables.erase(reassignment->name);
+    if (dynamic_cast<const ArrayDec*>(reassignment->newValue.get())) {
+        auto* arrayStorage = llvm::dyn_cast<llvm::AllocaInst>(newValue);
+        if (arrayStorage) {
+            if (auto* arrayType = llvm::dyn_cast<llvm::ArrayType>(
+                    arrayStorage->getAllocatedType())) {
+                arrayVariables.emplace(reassignment->name, arrayType);
+            }
+        }
+    } else if (assignedArrayType) {
+        arrayVariables.emplace(reassignment->name, assignedArrayType);
+    }
+    return nullptr;
+}
+
+llvm::Value* rabil::detail::CodeGenerator::generateIndexedVariableReassignment(const IndexedVariableReassignment* definition) {
+/*
+    std::string name;
+    std::unique_ptr<Expression> newValue;
+    std::unique_ptr<Expression> index;
+*/
+    auto locationOfVarNameInHash = variables.find(definition->name);
+    if (locationOfVarNameInHash == variables.end()) {
+        throw std::runtime_error(
+            "Variable '" + definition->name + "' was attempted to be indexed reassigned, but was not declared"
+        );
+    }
+
+    std::string varType;  // An indexed reassignment could have the var being a string, array, or ptr. Currently ptr has no support.
+    auto locationOfVarNameInArrayHash = arrayVariables.find(definition->name);
+    if (locationOfVarNameInArrayHash == arrayVariables.end()) {
+        varType = "string";
+    } else {
+        varType = "array";
+    }
+
+    llvm::Value* newValue =
+        generateExpression(*(definition->newValue));
+
+    llvm::Value* index =
+        generateExpression(*(definition->index));
+
+    if (varType == "array") {
+        llvm::AllocaInst* slot = locationOfVarNameInHash->second; // second is a ptr to the array
+        llvm::ArrayType* arrayType = arrayVariables.at(definition->name);
+
+        if (newValue->getType() != arrayType->getElementType()) {
+            throw std::runtime_error(
+                "cannot assign a value of a different type than the type of the array named '" +
+                definition->name + "'"
+            );
+        }
+
+        // Load the pointer to the actual array.
+        llvm::Value* arrayPointer = builder.CreateLoad(
+            slot->getAllocatedType(),
+            slot,
+            "array.ptr"
+        );
+
+        // Calculate the address of array[index].
+        llvm::Value* elementPointer = builder.CreateInBoundsGEP(
+            arrayType,
+            arrayPointer,
+            {builder.getInt32(0), index},
+            "element.ptr"
+        );
+
+        // Write the new value into that element.
+        builder.CreateStore(newValue, elementPointer);
+
+    }
+    /*
+
+    llvm::ArrayType* assignedArrayType = nullptr;
+    if (const auto* sourceVariable =
+            dynamic_cast<const VariableExpression*>(definition->newValue.get())) {  // checks whether the newValue is a variable
+        const auto sourceArray = arrayVariables.find(sourceVariable->name);
+        if (sourceArray != arrayVariables.end()) {
+            assignedArrayType = sourceArray->second;
+        }
+    }
+
+    // Keep array type information in step with reassignment. If the
+    // right side is a different kind of value, this name is no longer
+    // known to refer to an array for printing purposes.
+    
+    arrayVariables.erase(reassignment->name);
+    if (dynamic_cast<const ArrayDec*>(reassignment->newValue.get())) {
+        auto* arrayStorage = llvm::dyn_cast<llvm::AllocaInst>(newValue);
+        if (arrayStorage) {
+            if (auto* arrayType = llvm::dyn_cast<llvm::ArrayType>(
+                    arrayStorage->getAllocatedType())) {
+                arrayVariables.emplace(reassignment->name, arrayType);
+            }
+        }
+    } else if (assignedArrayType) {
+        arrayVariables.emplace(reassignment->name, assignedArrayType);
+    }*/
+
+
+    return nullptr;
 }
 
 

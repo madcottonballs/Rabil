@@ -1,9 +1,28 @@
+/*
+The conversion algorithm is:
+1. Check for zero and return "0".
+2. Record whether the number is negative.
+3. Get its magnitude as an unsigned value. For i8, the range is only -128 to 127, so this is straightforward once widened to a larger integer type.
+4. Repeatedly divide by 10. Each remainder gives a digit from 0 to 9; turn it into a character by adding '0'.
+5. Store the digits in reverse order, add '-' if needed, then reverse them into the output buffer.
+6. Add the null terminator.
+For example, -42 yields digits 2, then 4; adding the sign and reversing produces "-42".
+
+One detail to handle carefully: widen the signed i8 before taking its magnitude. Negating -128 in an i8 cannot represent 128, but it fits in i16.
+*/
+
 def i8ToStr(i8 source) -> string {
+    let temp = 0;
     if (source == (0 -> i8)) {
         return("0");
     }
 
     if (source < (0 -> i8)) { // is negative
+        nop
+    } else { // is positive
+        temp = source % 10;
+        temp += '0' -> i32;
+
         
     }
 

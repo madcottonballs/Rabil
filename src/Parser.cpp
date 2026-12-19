@@ -6,13 +6,16 @@
 #include <cstdlib>
 #include <string>
 #include <cstdint>
+#include <variant>
 
 namespace {
-[[noreturn]] void parserError(const char* message) {
+[[noreturn]] void reportParserError(const char* message) {
     std::cerr << "Error: " << message << '\n';
     std::exit(EXIT_FAILURE);
 }
 }
+
+
 
 // Constructor
 Parser::Parser(std::vector<Token> tokens)
@@ -21,13 +24,13 @@ Parser::Parser(std::vector<Token> tokens)
 // Returns the current token.
 const Token& Parser::currentToken() const {
     if (position >= tokens.size()) {
-        parserError("Unexpected end of token stream.");
+        reportParserError("Unexpected end of token stream.");
     }
 
     return tokens[position];
 }
 
-// Consumes the current token.
+// Consumes the current token and returns it. Increments position.
 const Token& Parser::advance() {
     const Token& token = currentToken();
     position++;
@@ -102,6 +105,12 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
         return std::make_unique<StringLiteral>(token.value);
     }
 
+    if (match(TokenType::Char)) {
+        const Token& token = tokens[position - 1];
+        return std::make_unique<CharLiteral>(token.value.at(0));
+    }
+
+
     if (match(TokenType::Identifier)) {
         const Token& token = tokens[position - 1];
         if (check(TokenType::LeftParen)) {
@@ -125,13 +134,39 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
         auto expression = parseAddition();
 
         if (!match(TokenType::RightParen)) {
-            parserError("Expected closing parenthesis.");
+            reportParserError("Expected closing parenthesis.");
         }
 
         return expression;
     }
 
-    parserError("Expected an expression.");
+    if (match(TokenType::LeftSquare)) { // correct syntax: LeftSquare TypeRef x i32 RightSquare
+        std::string typeOfArray = currentToken().value;
+
+        if (!match(TokenType::TypeRef)) {
+            reportParserError("Expected a typeRef as first argument in array definition");
+        }
+
+        if (!match(TokenType::X)) {
+            reportParserError("Expected an x between a typeRef and the number of elements in the array in array definition");
+        }
+
+        std::string numOfElementsAsString = currentToken().value;
+
+        if (!match(TokenType::i32)) {
+            reportParserError("Expected an i32 literal as the element count for the array definition");
+        }
+
+        int numOfElementsAsInt = std::stoi(numOfElementsAsString); // only convert the string value to an int when it's been confirmed it's an i32, otherwise it could result in a runtime type conversion error 
+
+        if (!match(TokenType::RightSquare)) {
+            reportParserError("Expected closing square bracket.");
+        }
+
+        return std::make_unique<ArrayDec>(std::move(numOfElementsAsInt), std::move(typeOfArray));
+    }
+
+    reportParserError("Expected an expression.");
 }
 // ============================================= Parse expressions helpers ============================================= 
 std::unique_ptr<Expression> Parser::parseFunctionCall(std::string functionName) {
@@ -143,7 +178,7 @@ std::unique_ptr<Expression> Parser::parseFunctionCall(std::string functionName) 
         } while (match(TokenType::Comma));
     }
     if (!match(TokenType::RightParen)) {
-        parserError("Expected ')' after function arguments.");
+        reportParserError("Expected ')' after function arguments.");
     }
     return std::make_unique<FunctionCallExpression>(
         std::move(functionName), std::move(arguments)
@@ -152,23 +187,23 @@ std::unique_ptr<Expression> Parser::parseFunctionCall(std::string functionName) 
 
 std::unique_ptr<Expression> Parser::parseInputExpression() {
     if (!match(TokenType::LeftParen)) {
-        parserError("Expected '(' after 'input'.");
+        reportParserError("Expected '(' after 'input'.");
     }
     if (!match(TokenType::RightParen)) {
-        parserError("Expected ')' after 'input'.");
+        reportParserError("Expected ')' after 'input'.");
     }
     return std::make_unique<InputExpression>();
 }
 
 std::unique_ptr<Expression> Parser::parsePrintExpression() {
     if (!match(TokenType::LeftParen)) {
-        parserError("Expected '(' after 'print'.");
+        reportParserError("Expected '(' after 'print'.");
     }
 
     auto expression = parseAddition();
 
     if (!match(TokenType::RightParen)) {
-        parserError("Expected ')' after print expression.");
+        reportParserError("Expected ')' after print expression.");
     }
 
     return std::make_unique<PrintExpression>(std::move(expression));
@@ -176,13 +211,13 @@ std::unique_ptr<Expression> Parser::parsePrintExpression() {
 
 std::unique_ptr<Expression> Parser::parseTypeOfExpression() {
     if (!match(TokenType::LeftParen)) {
-        parserError("Expected '(' after 'typeOf'.");
+        reportParserError("Expected '(' after 'typeOf'.");
     }
 
     auto expression = parseAddition();
 
     if (!match(TokenType::RightParen)) {
-        parserError("Expected ')' after typeOf expression.");
+        reportParserError("Expected ')' after typeOf expression.");
     }
 
     return std::make_unique<TypeOfExpression>(std::move(expression));
@@ -193,11 +228,11 @@ std::unique_ptr<Expression> Parser::parseArrowExpression() { // [expression] -> 
     auto expression = parseAddition(); // parse the expression
 
     if (!match(TokenType::Arrow)) {
-        parserError("Expected arrow operator between expression and a TypeRef");
+        reportParserError("Expected arrow operator between expression and a TypeRef");
     }
 
     if (!check(TokenType::TypeRef)) {
-        parserError("Expected TypeRef after arrow operator");
+        reportParserError("Expected TypeRef after arrow operator");
     }
     const std::string destinationType = currentToken().value;
 
@@ -287,7 +322,7 @@ std::unique_ptr<Expression> Parser::parseAddition() {
     // A cast applies to the expression parsed so far: value -> type.
     if (match(TokenType::Arrow)) {
         if (!check(TokenType::TypeRef)) {
-            parserError("Expected TypeRef after arrow operator");
+            reportParserError("Expected TypeRef after arrow operator");
         }
         const std::string destinationType = currentToken().value;
         advance();
@@ -320,9 +355,15 @@ std::unique_ptr<Statement> Parser::parseStatement() {
         return parseReturnStatement();
     }
 
-    if (check(TokenType::Identifier) && position + 1 < tokens.size() &&
-        tokens[position + 1].type == TokenType::Assign) {
-        return parseReassignStatement();
+
+    if (check(TokenType::Identifier)) {
+        if (position + 1 < tokens.size()) {
+            if (tokens[position + 1].type == TokenType::Assign) { // scalar variable reassignment: foo = 0;
+                return parseReassignStatement();
+            } else if (tokens[position + 1].type == TokenType::LeftSquare){ // array/string indexed reassignment: foo [ expression ] = 0;
+                return parseIndexedReassignStatement();
+            }
+        }
     }
 
     if (check(TokenType::Identifier) && position + 1 < tokens.size() &&
@@ -370,7 +411,7 @@ std::unique_ptr<Statement> Parser::parseStatement() {
     auto expression = parseAddition();
 
     if (!match(TokenType::Semicolon)) {
-        parserError("Expected ';' after expression.");
+        reportParserError("Expected ';' after expression.");
     }
 
     return std::make_unique<ExpressionStatement>(
@@ -384,19 +425,19 @@ std::unique_ptr<Statement> Parser::parseVariableDeclaration() { // correct synta
     advance(); // Consume 'let'.
 
     if (!check(TokenType::Identifier)) {
-        parserError("Expected variable name after 'let'.");
+        reportParserError("Expected variable name after 'let'.");
     }
 
     std::string name = advance().value;
 
     if (!match(TokenType::Assign)) {
-        parserError("Expected '=' after variable name.");
+        reportParserError("Expected '=' after variable name.");
     }
 
     auto initializer = parseAddition(); // Parse the expression that initializes the variable.
 
     if (!match(TokenType::Semicolon)) {
-        parserError("Expected ';' after variable declaration.");
+        reportParserError("Expected ';' after variable declaration.");
     }
 
     return std::make_unique<VariableDeclaration>(
@@ -408,7 +449,7 @@ std::unique_ptr<Statement> Parser::parseVariableDeclaration() { // correct synta
 std::unique_ptr<Statement> Parser::parseReassignStatement() { // correct syntax: name = expression;
     
     if (!check(TokenType::Identifier)) { // checks but doesnt consume
-        parserError("Expected variable name for a reassignment statement");
+        reportParserError("Expected variable name for a reassignment statement");
     }
 
     std::string name = currentToken().value;
@@ -416,13 +457,13 @@ std::unique_ptr<Statement> Parser::parseReassignStatement() { // correct syntax:
     advance(); // consumes the variable name token
 
     if (!match(TokenType::Assign)) {
-        parserError("Expected '=' after variable name.");
+        reportParserError("Expected '=' after variable name.");
     }
 
     auto newValue = parseAddition(); // Parse the expression that is the newvalue for the variable.
 
     if (!match(TokenType::Semicolon)) {
-        parserError("Expected ';' after variable declaration.");
+        reportParserError("Expected ';' after variable declaration.");
     }
 
     return std::make_unique<VariableReassignment>(
@@ -431,10 +472,48 @@ std::unique_ptr<Statement> Parser::parseReassignStatement() { // correct syntax:
     ); // Packages the variable name and newValue into a VariableReassignment statement.
 }
 
+std::unique_ptr<Statement> Parser::parseIndexedReassignStatement() { // correct syntax: name [ expression ] = expression;
+    
+    if (!check(TokenType::Identifier)) { // checks but doesnt consume
+        reportParserError("Expected variable name for an indexed reassignment statement");
+    }
+
+    std::string name = currentToken().value;
+
+    advance(); // consumes the variable name token
+
+    if (!match(TokenType::LeftSquare)) {
+        reportParserError("Expected '[' after variable name in indexed reassignment statement.");
+    }
+
+    std::unique_ptr<Expression> index = parseAddition(); // Parse the expression that is the index for the variable.
+
+    if (!match(TokenType::RightSquare)) {
+        reportParserError("Expected ']' after index in indexed reassignment statement.");
+    }
+
+    if (!match(TokenType::Assign)) {
+        reportParserError("Expected '=' after [ index ] in indexed reassignment statement.");
+    }
+
+    std::unique_ptr<Expression> newValue = parseAddition(); // Parse the expression that is the newValue for the variable.
+
+    if (!match(TokenType::Semicolon)) {
+        reportParserError("Expected ';' after variable declaration.");
+    }
+
+    return std::make_unique<IndexedVariableReassignment>(
+        std::move(name),
+        std::move(newValue),
+        std::move(index)
+    ); // Packages the variable name and newValue and index into a IndexedVariableReassignment statement.
+}
+
+
 std::unique_ptr<Statement> Parser::parseCompoundStatement(std::string operation) { // correct syntax: name += expression;
     
     if (!check(TokenType::Identifier)) { // checks but doesnt consume
-        parserError("Expected variable name for a compound statement");
+        reportParserError("Expected variable name for a compound statement");
     }
 
     std::string name = currentToken().value;
@@ -443,29 +522,29 @@ std::unique_ptr<Statement> Parser::parseCompoundStatement(std::string operation)
 
     if (operation == "add") {
         if (!match(TokenType::CompoundAdd)) {
-            parserError("Expected '+=' after variable name.");
+            reportParserError("Expected '+=' after variable name.");
         }
     } else if (operation == "sub") {
         if (!match(TokenType::CompoundSub)) {
-            parserError("Expected '-=' after variable name.");
+            reportParserError("Expected '-=' after variable name.");
         }
     } else if (operation == "mult") {
         if (!match(TokenType::CompoundMult)) {
-            parserError("Expected '*=' after variable name.");
+            reportParserError("Expected '*=' after variable name.");
         }
     } else if (operation == "div") {
         if (!match(TokenType::CompoundDiv)) {
-            parserError("Expected '/=' after variable name.");
+            reportParserError("Expected '/=' after variable name.");
         }
     } else {
-        parserError("Valid operations are add, sub, mult, and div");
+        reportParserError("Valid operations are add, sub, mult, and div");
     }
 
 
     auto newValue = parseAddition(); // Parse the expression that is the newvalue for the variable.
 
     if (!match(TokenType::Semicolon)) {
-        parserError("Expected ';' after variable declaration.");
+        reportParserError("Expected ';' after variable declaration.");
     }
 
     if (operation == "add") {
@@ -477,7 +556,7 @@ std::unique_ptr<Statement> Parser::parseCompoundStatement(std::string operation)
     } else if (operation == "div") {
         return std::make_unique<CompoundDiv>(name, std::move(newValue)); 
     } else {
-        parserError("Valid operations are add, sub, mult, and div");
+        reportParserError("Valid operations are add, sub, mult, and div");
     }
 
 }
@@ -491,17 +570,17 @@ std::unique_ptr<Statement> Parser::parsePrintStatement() { // correct syntax: pr
     // only look at '(' without advancing, leaving the parser in the wrong
     // place when it tries to read the expression inside print(...).
     if (!match(TokenType::LeftParen)) {
-        parserError("Expected '(' after 'print'.");
+        reportParserError("Expected '(' after 'print'.");
     }
 
     auto expression = parseAddition(); // Parse the expression to be printed.
 
     if (!match(TokenType::RightParen)) {
-        parserError("Expected ')' after print statement.");
+        reportParserError("Expected ')' after print statement.");
     }
 
     if (!match(TokenType::Semicolon)) {
-        parserError("Expected ';' after print statement.");
+        reportParserError("Expected ';' after print statement.");
     }
 
     return std::make_unique<PrintStatement>(
@@ -517,7 +596,7 @@ std::unique_ptr<Statement> Parser::parseIfStatement() { // correct syntax: if |B
     auto expression = parseAddition(); // Parse the expression
 
     if (!match(TokenType::LeftCurly)) {
-        parserError("Expected opening curly bracket after Bool in an if statement.");
+        reportParserError("Expected opening curly bracket after Bool in an if statement.");
     }
 
     // find closing curly bracket for then branch
@@ -525,7 +604,7 @@ std::unique_ptr<Statement> Parser::parseIfStatement() { // correct syntax: if |B
     int nested = 1;
     while (true) {
         if (position >= tokens.size()) {
-            parserError("Expected '}' after if body.");
+            reportParserError("Expected '}' after if body.");
         }
         if (check(TokenType::LeftCurly)) {
             nested++;
@@ -543,7 +622,7 @@ std::unique_ptr<Statement> Parser::parseIfStatement() { // correct syntax: if |B
 
     if (match(TokenType::Else)) { // if this is an if statement WITH an else branch, we need to package the Statement with the else body as well
         if (!match(TokenType::LeftCurly)) {
-            parserError("Expected opening curly bracket after else statement.");
+            reportParserError("Expected opening curly bracket after else statement.");
         }
 
         // find closing curly bracket for else branch
@@ -551,7 +630,7 @@ std::unique_ptr<Statement> Parser::parseIfStatement() { // correct syntax: if |B
         int nested = 1;
         while (true) {
             if (position >= tokens.size()) {
-                parserError("Expected '}' after else body.");
+                reportParserError("Expected '}' after else body.");
             }
             if (check(TokenType::LeftCurly)) {
                 nested++;
@@ -588,7 +667,7 @@ std::unique_ptr<Statement> Parser::parseWhileStatement() { // correct syntax: wh
     auto expression = parseAddition(); // Parse the expression
 
     if (!match(TokenType::LeftCurly)) {
-        parserError("Expected opening curly bracket after Bool in a while statement.");
+        reportParserError("Expected opening curly bracket after Bool in a while statement.");
     }
 
     // find closing curly bracket for while body
@@ -624,11 +703,11 @@ std::unique_ptr<Statement> Parser::parseAnyLoopStatement() {
             auto expression = parseAddition(); // Parse the expression
 
             if (!match(TokenType::Times)) {
-                parserError("Expected times keyword following expression in a specified loop statement");
+                reportParserError("Expected times keyword following expression in a specified loop statement");
             }
 
             if (!match(TokenType::LeftCurly)) {
-                parserError("Expected a opening curly bracket before body statement for specified loop statement");
+                reportParserError("Expected a opening curly bracket before body statement for specified loop statement");
             }
 
             auto body = helper_FindClosingCurly();
@@ -639,10 +718,10 @@ std::unique_ptr<Statement> Parser::parseAnyLoopStatement() {
             auto body = helper_FindClosingCurly();
             return std::make_unique<IterativeLoopStatement>(std::move(body), std::move(name));
         } else {
-            parserError("Unknown syntax for a Loop statement, expected a comma or opening curly bracket after identifier in Loop statement");
+            reportParserError("Unknown syntax for a Loop statement, expected a comma or opening curly bracket after identifier in Loop statement");
         }
     } else {
-        parserError("Unknown syntax for a Loop statement, expected an identifier or opening curly bracket after Loop keyword");
+        reportParserError("Unknown syntax for a Loop statement, expected an identifier or opening curly bracket after Loop keyword");
     }
 }
 
@@ -653,7 +732,7 @@ std::vector<std::unique_ptr<Statement>> Parser::helper_FindClosingCurly() {
     int nested = 1;
     while (true) {
         if (position >= tokens.size()) {
-            parserError("Expected '}' after body for a control flow statement.");
+            reportParserError("Expected '}' after body for a control flow statement.");
         }
         if (check(TokenType::LeftCurly)) {
             nested++;
@@ -676,14 +755,14 @@ std::unique_ptr<Statement> Parser::parseFunctionDef() { // correct syntax: def I
 
     // match() checks for the token and consumes it. Check() only checks.
     if (!check(TokenType::Identifier)) {
-        parserError("Expected an identifier after 'def'.");
+        reportParserError("Expected an identifier after 'def'.");
     }
 
     Token functionName = advance();
     Token functionType;
 
     if (!match(TokenType::LeftParen)) {
-        parserError("Expected '(' after identifier in function definition statement.");
+        reportParserError("Expected '(' after identifier in function definition statement.");
     }
 
     std::vector<Token> paramTypes;
@@ -702,7 +781,7 @@ std::unique_ptr<Statement> Parser::parseFunctionDef() { // correct syntax: def I
                     inParams = false;
                 }
             } else {
-                parserError("Expected an identifier after a type reference in parameters");
+                reportParserError("Expected an identifier after a type reference in parameters");
             }
         } else {
             inParams = false;
@@ -710,22 +789,22 @@ std::unique_ptr<Statement> Parser::parseFunctionDef() { // correct syntax: def I
     }
 
     if (!match(TokenType::RightParen)) {
-        parserError("Expected '(' after identifier in function definition statement.");
+        reportParserError("Expected '(' after identifier in function definition statement.");
     }
 
     if (!match(TokenType::Arrow)) {
-        parserError("Expected arrow operator specifying return type in function definition statement.");
+        reportParserError("Expected arrow operator specifying return type in function definition statement.");
     }
 
     if (check(TokenType::TypeRef)) {
         functionType = currentToken();
         advance();
     } else {
-        parserError("Expected type reference after arrow operator in function definition.");
+        reportParserError("Expected type reference after arrow operator in function definition.");
     }
 
     if (!match(TokenType::LeftCurly)) {
-        parserError("Expected '{' after function definition statement.");
+        reportParserError("Expected '{' after function definition statement.");
     }
 
     // find closing curly bracket
@@ -733,7 +812,7 @@ std::unique_ptr<Statement> Parser::parseFunctionDef() { // correct syntax: def I
     int nested = 1;
     while (true) {
         if (position >= tokens.size()) {
-            parserError("Expected '}' after function body.");
+            reportParserError("Expected '}' after function body.");
         }
         if (check(TokenType::LeftCurly)) {
             nested++;
@@ -761,17 +840,17 @@ std::unique_ptr<Statement> Parser::parseReturnStatement() {
     advance(); // consume the return
     
     if (!match(TokenType::LeftParen)) {
-        parserError("Expected '(' after 'return'.");
+        reportParserError("Expected '(' after 'return'.");
     }
 
     auto expression = parseAddition(); // Parse the expression to be returned.
 
     if (!match(TokenType::RightParen)) {
-        parserError("Expected ')' after return statement.");
+        reportParserError("Expected ')' after return statement.");
     }
 
     if (!match(TokenType::Semicolon)) {
-        parserError("Expected ';' after return statement.");
+        reportParserError("Expected ';' after return statement.");
     }
 
     return std::make_unique<ReturnStatement>(std::move(expression));
@@ -782,17 +861,17 @@ std::unique_ptr<Statement> Parser::parseExitStatement() { // correct syntax: exi
     advance(); // Consume 'exit'.
 
     if (!match(TokenType::LeftParen)) {
-        parserError("Expected '(' after 'exit'.");
+        reportParserError("Expected '(' after 'exit'.");
     }
 
     auto expression = parseAddition(); // Parse the expression to be exited.
 
     if (!match(TokenType::RightParen)) {
-        parserError("Expected ')' after exit statement.");
+        reportParserError("Expected ')' after exit statement.");
     }
 
     if (!match(TokenType::Semicolon)) {
-        parserError("Expected ';' after exit statement.");
+        reportParserError("Expected ';' after exit statement.");
     }
 
     return std::make_unique<ExitStatement>(

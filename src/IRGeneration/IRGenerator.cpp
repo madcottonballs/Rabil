@@ -49,6 +49,7 @@ llvm::Type* CodeGenerator::getFunctionType(const std::string& name) {
     if (name == "float") return builder.getDoubleTy();
     if (name == "string") return builder.getPtrTy();
     if (name == "bool") return builder.getInt1Ty();
+    if (name == "char") return builder.getInt8Ty();
     throw std::runtime_error("unsupported function type '" + name + "'");
 }
 
@@ -81,8 +82,7 @@ std::string CodeGenerator::generate(const Program& program) {
         "main",
         *module
     );
-    llvm::BasicBlock* entry =
-        llvm::BasicBlock::Create(context, "entry", mainFunction);
+    llvm::BasicBlock* entry = llvm::BasicBlock::Create(context, "entry", mainFunction);
     builder.SetInsertPoint(entry);
 
     for (const auto& statement : program.statements) {

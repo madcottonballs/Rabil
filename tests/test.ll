@@ -2,45 +2,33 @@
 source_filename = "rabil"
 target triple = "x86_64-pc-windows-msvc"
 
-@format = private unnamed_addr constant [6 x i8] c"%lld\0A\00", align 1
-
-define i64 @factorial(i32 %num) {
-entry:
-  %num1 = alloca i32, align 4
-  store i32 %num, ptr %num1, align 4
-  %total = alloca i64, align 8
-  store i64 1, ptr %total, align 4
-  %i = alloca i32, align 4
-  store i32 0, ptr %i, align 4
-  br label %specifiedLoopBody
-
-specifiedLoopBody:                                ; preds = %specifiedLoopLatch, %entry
-  %num2 = load i32, ptr %num1, align 4
-  %i3 = load i32, ptr %i, align 4
-  %subtmp = sub i32 %num2, %i3
-  %casttmp = sext i32 %subtmp to i64
-  %tempValOfVar = load i64, ptr %total, align 4
-  %commultmp = mul i64 %tempValOfVar, %casttmp
-  store i64 %commultmp, ptr %total, align 4
-  br label %specifiedLoopLatch
-
-specifiedLoopLatch:                               ; preds = %specifiedLoopBody
-  %valueOfIterator = load i32, ptr %i, align 4
-  %addtmp = add i32 %valueOfIterator, 1
-  store i32 %addtmp, ptr %i, align 4
-  %num4 = load i32, ptr %num1, align 4
-  %intLessTmp = icmp slt i32 %addtmp, %num4
-  br i1 %intLessTmp, label %specifiedLoopBody, label %specifiedLoopMerge
-
-specifiedLoopMerge:                               ; preds = %specifiedLoopLatch
-  %total5 = load i64, ptr %total, align 4
-  ret i64 %total5
-}
+@array.text = private unnamed_addr constant [2 x i8] c"[\00", align 1
+@array.format = private unnamed_addr constant [3 x i8] c"%s\00", align 1
+@format = private unnamed_addr constant [3 x i8] c"%d\00", align 1
+@array.text.1 = private unnamed_addr constant [3 x i8] c", \00", align 1
+@array.format.2 = private unnamed_addr constant [3 x i8] c"%s\00", align 1
+@format.3 = private unnamed_addr constant [3 x i8] c"%d\00", align 1
+@array.text.4 = private unnamed_addr constant [3 x i8] c"]\0A\00", align 1
+@array.format.5 = private unnamed_addr constant [3 x i8] c"%s\00", align 1
 
 define i32 @main() {
 entry:
-  %calltmp = call i64 @factorial(i32 50)
-  %printresult = call i32 (ptr, ...) @printf(ptr @format, i64 %calltmp)
+  %arraytmp = alloca [2 x i32], align 4
+  %var = alloca ptr, align 8
+  store ptr %arraytmp, ptr %var, align 8
+  %array.ptr = load ptr, ptr %var, align 8
+  %element.ptr = getelementptr inbounds [2 x i32], ptr %array.ptr, i32 100, i32 0
+  store i32 100, ptr %element.ptr, align 4
+  %var1 = load ptr, ptr %var, align 8
+  %array.print = call i32 (ptr, ...) @printf(ptr @array.format, ptr @array.text)
+  %array.element.ptr = getelementptr inbounds [2 x i32], ptr %var1, i32 0, i32 0
+  %array.element = load i32, ptr %array.element.ptr, align 4
+  %array.element.print = call i32 (ptr, ...) @printf(ptr @format, i32 %array.element)
+  %array.print2 = call i32 (ptr, ...) @printf(ptr @array.format.2, ptr @array.text.1)
+  %array.element.ptr3 = getelementptr inbounds [2 x i32], ptr %var1, i32 0, i32 1
+  %array.element4 = load i32, ptr %array.element.ptr3, align 4
+  %array.element.print5 = call i32 (ptr, ...) @printf(ptr @format.3, i32 %array.element4)
+  %array.print6 = call i32 (ptr, ...) @printf(ptr @array.format.5, ptr @array.text.4)
   ret i32 0
 }
 

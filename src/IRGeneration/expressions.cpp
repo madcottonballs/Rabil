@@ -60,6 +60,39 @@ llvm::Value* rabil::detail::CodeGenerator::generateExpression(const Expression& 
             );
         }
 
+        if (const auto* Array =
+                dynamic_cast<const ArrayDec*>(&expression)) {
+            llvm::Type* elementType;
+            if (Array->type == "i8" || Array->type == "char") {
+                elementType = builder.getInt8Ty();
+            } else if (Array->type == "i16") {
+                elementType = builder.getInt16Ty();
+            } else if (Array->type == "i32") {
+                elementType = builder.getInt32Ty();
+            } else if (Array->type == "i64") {
+                elementType = builder.getInt64Ty();
+            } else if (Array->type == "bool") {
+                elementType = builder.getInt1Ty();
+            } else if (Array->type == "float") {
+                elementType = builder.getDoubleTy();
+            } else if (Array->type == "string") {
+                elementType = builder.getPtrTy();
+            }
+
+            llvm::ArrayType* llvmArrayBundle = llvm::ArrayType::get(elementType, Array->numOfElements);
+
+            return builder.CreateAlloca(llvmArrayBundle, nullptr, "arraytmp");
+        }
+
+
+        if (const auto* character =
+                dynamic_cast<const CharLiteral*>(&expression)) {
+            return builder.getInt8(
+                static_cast<unsigned char>(character->value)
+            );
+        }
+
+
         if (const auto* floating =
                 dynamic_cast<const FloatLiteral*>(&expression)) {
             // LLVM's double is a 64-bit floating-point type. Here we turn the
@@ -391,6 +424,9 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
         // to build an invalid add instruction.
         if ((!leftIsFloat && !left->getType()->isIntegerTy()) ||
             (!rightIsFloat && !right->getType()->isIntegerTy())) {
+                // TEMPORARY
+                left->getType()->print(llvm::errs());
+                llvm::errs() << '\n';
             throw std::runtime_error("arithmetic operators require numbers");
         }
 
@@ -445,48 +481,118 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
 // Implement Lumen's print(expression) by calling the C printf function.
 // There's no LLVM support for signed vs unsigned, so all formatting strings use the signed version, even for unsigned values.
 llvm::Value* rabil::detail::CodeGenerator::generatePrint(const Expression& expression) {
-    // First generate the value that should be printed. Its LLVM type tells
-    // us which printf format string we need.
+    // Generate the expression first. For a normal value, this is the value
+    // printf will receive. For an array, it is the pointer to array storage.
     llvm::Value* value = generateExpression(expression);
 
-    // This pointer will refer to a global format string such as "%lld\n".
-    llvm::Value* format = nullptr;
-    auto valueType = value->getType();
-
-    if (valueType->isFloatingPointTy()) {
-        format = createStringPointer("%g\n", "format"); // printf's %g displays a double using a compact decimal format.
-    } else if (valueType->isIntegerTy(1)) { // boolean
-        llvm::Value* trueText = createStringPointer("true", "booltrue");
-        llvm::Value* falseText = createStringPointer("false", "boolfalse");
-
-        value = builder.CreateSelect(value, trueText, falseText, "booltext");
-        format = createStringPointer("%s\n", "format");        
-    
-    } else if (valueType->isIntegerTy(8)) { // i8/u8
-        format = createStringPointer("%hhd\n", "format");
-    
-    } else if (valueType->isIntegerTy(16)) { // i16/u16
-        format = createStringPointer("%hd\n", "format");
-    
-    } else if (valueType->isIntegerTy(32)) { // i32/u32
-        format = createStringPointer("%d\n", "format");
-    
-    } else if (valueType->isIntegerTy(64)) { // i64/u64
-        format = createStringPointer("%lld\n", "format");
-    
-    } else if (valueType->isPointerTy()) {
-            // In this first version, pointers in an expression are strings.
-            // %s tells printf to read characters until the '\0' terminator.
-        format = createStringPointer("%s\n", "format");
-    
-    } else {
-            // Do not guess a format for a type we do not yet support.
-        throw std::runtime_error("print(...) cannot print this value type. Check generatePrint() in IRGenerator.cpp.");
+    // LLVM uses opaque pointers, so a pointer's LLVM type does not reveal
+    // whether it points to an array. An array expression returns its alloca
+    // directly; an array variable returns a pointer loaded from its slot.
+    llvm::Value* arrayStorage = nullptr;
+    llvm::ArrayType* arrayType = nullptr;
+    if (auto* allocation = llvm::dyn_cast<llvm::AllocaInst>(value)) {
+        arrayType = llvm::dyn_cast<llvm::ArrayType>(
+            allocation->getAllocatedType()
+        );
+        if (arrayType) {
+            arrayStorage = allocation;
+        }
+    } else if (const auto* variable =
+                   dynamic_cast<const VariableExpression*>(&expression)) {
+        const auto found = arrayVariables.find(variable->name);
+        if (found != arrayVariables.end()) {
+            arrayType = found->second;
+            arrayStorage = value;
+        }
     }
 
-    // Add a call instruction: printf(format, value). The first argument is
-    // always the format string; the second is the actual Lumen value.
-    // Keeping them separate means '%' inside a printed string is safe.
+    // Choose a printf format for one scalar. The array branch calls this
+    // helper once per element, while an ordinary print calls it once.
+    // Boolean values are converted to the strings "true" and "false" first.
+    auto makeFormat = [&](llvm::Value*& item, bool addNewline) {
+        const char* newline = addNewline ? "\n" : "";
+        llvm::Type* type = item->getType();
+        std::string formatText;
+
+        if (type->isFloatingPointTy()) {
+            formatText = std::string("%g") + newline;
+        } else if (type->isIntegerTy(1)) {
+            llvm::Value* trueText = createStringPointer("true", "booltrue");
+            llvm::Value* falseText = createStringPointer("false", "boolfalse");
+            item = builder.CreateSelect(item, trueText, falseText, "booltext");
+            formatText = std::string("%s") + newline;
+        } else if (type->isIntegerTy(8)) {
+            formatText = std::string("%hhd") + newline;
+        } else if (type->isIntegerTy(16)) {
+            formatText = std::string("%hd") + newline;
+        } else if (type->isIntegerTy(32)) {
+            formatText = std::string("%d") + newline;
+        } else if (type->isIntegerTy(64)) {
+            formatText = std::string("%lld") + newline;
+        } else if (type->isPointerTy()) {
+            // String array elements are pointers to null-terminated text.
+            formatText = std::string("%s") + newline;
+        } else {
+            throw std::runtime_error(
+                "print(...) cannot print this value type"
+            );
+        }
+
+        return createStringPointer(formatText, "format");
+    };
+
+    if (arrayType) {
+        // printf cannot print an LLVM array aggregate in one call. Print a
+        // bracket, each element, and a closing bracket instead.
+        auto printText = [&](const std::string& text) {
+            llvm::Value* textPointer = createStringPointer(text, "array.text");
+            llvm::Value* textFormat = createStringPointer("%s", "array.format");
+            return builder.CreateCall(
+                getPrintf(), {textFormat, textPointer}, "array.print"
+            );
+        };
+
+        llvm::Value* lastPrintCall = printText("[");
+        llvm::Type* elementType = arrayType->getElementType();
+
+        // The array length is known at compile time, so this C++ loop emits
+        // one small group of LLVM instructions for each element.
+        for (std::uint64_t index = 0;
+             index < arrayType->getNumElements();
+             ++index) {
+            if (index != 0) {
+                lastPrintCall = printText(", ");
+            }
+
+            // The first GEP index selects the array object (zero); the
+            // second selects the element inside that array.
+            llvm::Value* elementPointer = builder.CreateInBoundsGEP(
+                arrayType,
+                arrayStorage,
+                {builder.getInt32(0), builder.getInt32(index)},
+                "array.element.ptr"
+            );
+
+            // printf needs the value, not its address, so load the element.
+            llvm::Value* elementValue = builder.CreateLoad(
+                elementType,
+                elementPointer,
+                "array.element"
+            );
+            llvm::Value* elementFormat = makeFormat(elementValue, false);
+            lastPrintCall = builder.CreateCall(
+                getPrintf(), {elementFormat, elementValue}, "array.element.print"
+            );
+        }
+
+        // Finish the line and return the last printf result, matching the
+        // existing behavior where print(...) returns printf's result.
+        lastPrintCall = printText("]\n");
+        return lastPrintCall;
+    }
+
+    // For a non-array expression, keep the normal one-value printf path.
+    llvm::Value* format = makeFormat(value, true);
     return builder.CreateCall(getPrintf(), {format, value}, "printresult");
 }
     
@@ -567,7 +673,7 @@ llvm::Value* rabil::detail::CodeGenerator::generateTypeOf(const Expression& expr
     std::string typeName;
     if (type->isIntegerTy(1)) {
         typeName = "bool";
-    } else if (type->isIntegerTy()) {
+    } else if (type->isIntegerTy()) { // also handles chars
         typeName = "i" + std::to_string(type->getIntegerBitWidth());
     } else if (type->isFloatingPointTy()) {
         typeName = "float";
