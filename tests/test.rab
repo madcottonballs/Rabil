@@ -7,8 +7,12 @@ var[1] = 150;
 print(var);
 print(var[0]);
 print(var[1]);
-*/
 
 let foo = 10;
 let y = &(foo + 1);
 print(deref(y)); // 10
+*/
+let foo = malloc(5);
+foo[0] = 10;
+print(foo[0]); // 10
+print(foo[1]); // undefined

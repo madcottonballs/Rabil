@@ -158,6 +158,14 @@ operators:
         Returns a numeric value.
     &|variable|
         Returns a pointer to the variable. The variable must be a variable and not an expression.
+        Pointers can only point to scalars. 
+arrays:
+    |array variable|[|index|]
+        Returns the value at the index specified in the array.
+        Throws an error if the type of the index is not an integer.
+    let |name| = [|typeRef| x |integer size|];
+        Creates an array of the type specified by the typeRef and with the size specified by the integer.
+        All data in the array is uninitialized.
 
 comments:
     //: Opens a single-line comment that terminates at the newline
@@ -170,13 +178,10 @@ Things needed to be added:
     Support for strings in the equal as well as not equal operators
     Add the stringlib library
     Add format(|string|, |vec<string>|)
-    Add homogeneous vectors
-    Add vector literal parsing
-    While loops
-    Do loops
     Break statement
     Cmd function expression
     increment and decrement operators
+    indexed ptr reassignment statements;
 
 
 Philosophy of Rabil:

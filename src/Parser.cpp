@@ -137,6 +137,11 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
     if (match(TokenType::Input)) {
         return parseInputExpression();
     }
+
+    if (match(TokenType::Malloc)) {
+        return parseMallocExpression();
+    }    
+
     if (match(TokenType::LeftParen)) {
         auto expression = parseAddition();
 
@@ -215,6 +220,21 @@ std::unique_ptr<Expression> Parser::parsePrintExpression() {
 
     return std::make_unique<PrintExpression>(std::move(expression));
 }
+
+std::unique_ptr<Expression> Parser::parseMallocExpression() {
+    if (!match(TokenType::LeftParen)) {
+        reportParserError("Expected '(' after 'malloc'.");
+    }
+
+    auto expression = parseAddition();
+
+    if (!match(TokenType::RightParen)) {
+        reportParserError("Expected ')' after malloc expression.");
+    }
+
+    return std::make_unique<MallocExpression>(std::move(expression));
+}
+
 
 std::unique_ptr<Expression> Parser::parseDerefExpression() {
     if (!match(TokenType::LeftParen)) {

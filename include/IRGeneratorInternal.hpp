@@ -103,6 +103,7 @@ private:
     TypedValue generateTypeOf(const Expression& expression);
     TypedValue generateArrowExpression(const ArrowExpression& definition);
     TypedValue generateDeref(const DerefExpression& definition);
+    TypedValue generateMalloc(const MallocExpression& definition);
     
     llvm::Function* declareFunction(const FunctionDecStatement& definition);
     void generateFunctionBody(const FunctionDecStatement& definition);

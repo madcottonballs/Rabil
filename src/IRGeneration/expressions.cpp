@@ -144,6 +144,12 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
             return generateCallExpression(*call);
         }
 
+        if (const auto* malloc =
+                dynamic_cast<const MallocExpression*>(&expression)) {
+            return generateMalloc(*malloc);
+        }
+
+
         // ================================== VARIABLES ==================================
         if (const auto* variable =
                 dynamic_cast<const VariableExpression*>(&expression)) {
@@ -179,48 +185,83 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
             }
             return TypedValue(loaded, kind->second, containedKind);
         }
-
+        // remember to eventually move this to a helper function
         if (const auto* indexedVariable =
                 dynamic_cast<const IndexedVariableExpression*>(&expression)) {
             // Look up a variable that was recorded when its let declaration
             // was generated. find() returns an iterator; end() means "not
             // present". This catches typos/use-before-declaration early.
-            const auto slotIt = variables.find(indexedVariable->name);
+            const auto slotIt = variables.find(indexedVariable->name);  
             if (slotIt == variables.end()) {
                 throw std::runtime_error(
                     "use of undeclared variable '" + indexedVariable->name + "'"
                 );
             }
-            auto typeIt = arrayVariables.find(indexedVariable->name);
-            if (typeIt == arrayVariables.end()) {
-                throw std::runtime_error("unknown array: " + indexedVariable->name);
-            }
             
-            llvm::ArrayType* arrayType = typeIt->second;
+            ValueKind variableType = variableTypes[indexedVariable->name];
+            llvm::Value* index;
+            llvm::Value* element;
+            switch (variableType) {
+                case ValueKind::Array: {
+                    auto typeIt = arrayVariables.find(indexedVariable->name);
+                    if (typeIt == arrayVariables.end()) {
+                        throw std::runtime_error("unknown array: " + indexedVariable->name);
+                    }
+                    
+                    llvm::ArrayType* arrayType = typeIt->second;
 
-            // The variable slot contains the pointer to the array.
-            llvm::Value* arrayPointer = builder.CreateLoad(
-                slotIt->second->getAllocatedType(),
-                slotIt->second,
-                "array.ptr"
-            );
+                    // The variable slot contains the pointer to the array.
+                    llvm::Value* arrayPointer = builder.CreateLoad(
+                        slotIt->second->getAllocatedType(),
+                        slotIt->second,
+                        "array.ptr"
+                    );
 
-            llvm::Value* index = generateExpression(*(indexedVariable->index));
+                    index = generateExpression(*(indexedVariable->index));
 
-            // GEP indices: 0 selects the array object; index selects its element.
-            llvm::Value* elementPointer = builder.CreateInBoundsGEP(
-                arrayType,
-                arrayPointer,
-                {builder.getInt32(0), index},
-                "element.ptr"
-            );
+                    // GEP indices: 0 selects the array object; index selects its element.
+                    llvm::Value* elementPointer = builder.CreateInBoundsGEP(
+                        arrayType,
+                        arrayPointer,
+                        {builder.getInt32(0), index},
+                        "element.ptr"
+                    );
 
-            llvm::Value* element = builder.CreateLoad(
-                arrayType->getElementType(), elementPointer, "element"
-            );
-            return TypedValue(element, arrayElementKinds.at(indexedVariable->name));
+                    element = builder.CreateLoad(
+                        arrayType->getElementType(), elementPointer, "element"
+                    );
+                    return TypedValue(element, arrayElementKinds.at(indexedVariable->name));
+                    break;}
+                case ValueKind::Ptr: {
+                    // name of var: indexedVariable->name
+                    // Expression index: indexedVariable->index
+                    // llvm::Value* index: index
+                    // AllocaInst of var: slotIt->second
+
+                    // The variable slot contains the pointer to the block of memory.
+                    llvm::Value* pointerToMem = builder.CreateLoad(
+                        slotIt->second->getAllocatedType(),
+                        slotIt->second,
+                        "array.ptr"
+                    );
+
+                    index = generateExpression(*(indexedVariable->index));
+
+                    // GEP indices: 0 selects the memory object; index selects its element.
+                    llvm::Value* elementBytePointer = builder.CreateInBoundsGEP(builder.getInt8Ty(), pointerToMem, index, "element.ptr");
+
+                    element = builder.CreateLoad(
+                        builder.getInt8Ty(), elementBytePointer, "element"
+                    );
+                    return TypedValue(element, ValueKind::I8); // element is of 1 byte width because we are extracting exactly one byte
+                    break;}
+                case ValueKind::String: {
+                    throw std::runtime_error("String indexing is not supported yet. Check expressions.cpp.");
+                    break;}
+                default: {
+                    break;}
+            }
         }
-
 
         // ================================== EXPRESSIONS WITH SUB-NODES ==================================
         if (const auto* unary =
@@ -244,6 +285,35 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
         // implementation visible instead of producing invalid or empty IR.
         throw std::runtime_error("unsupported expression in LLVM IR generator");
     }
+
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateMalloc(const MallocExpression& definition) {
+    TypedValue parameter = generateExpression(*definition.expression);
+
+    llvm::Type* sizeType = builder.getIntNTy(
+        static_cast<unsigned>(sizeof(std::size_t) * 8)
+    );
+
+    llvm::FunctionType* mallocDetails = llvm::FunctionType::get(
+            builder.getPtrTy(), // return type: void*
+            {sizeType},         // argument: size_t byte count
+            false               // not variadic
+        );
+
+    // this creates the malloc function in the callable functions
+    llvm::FunctionCallee mallocFunction = module->getOrInsertFunction("malloc", mallocDetails);    
+
+    // this calls the malloc function
+    llvm::Value* byteCount = builder.CreateIntCast(
+        parameter.value,
+        sizeType,
+        true, // Rabil integers are signed
+        "malloc.size"
+    );    
+    llvm::Value* irValueStorage = builder.CreateCall(mallocFunction, {byteCount}, "malloc.result");
+
+    return TypedValue(irValueStorage, ValueKind::Ptr, ValueKind::Void);
+}
+
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateDeref(const DerefExpression& definition) {
     auto it = variables.find(definition.varName);
@@ -834,8 +904,6 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateInputExpression(
 
     return TypedValue(buffer, ValueKind::String);
 }
-
-
     // Return a string describing the LLVM type produced by an expression.
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateTypeOf(const Expression& expression) {
     TypedValue generated = generateExpression(expression);

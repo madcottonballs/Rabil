@@ -32,6 +32,7 @@ enum class TokenType {
     Loop,
     Times,
     Deref,
+    Malloc,
 
     // Keywords/Operators
     And,
@@ -87,7 +88,8 @@ enum class ValueKind {
     String,
     Char,
     Ptr,
-    Array
+    Array,
+    Void
 };
 
 struct Token {

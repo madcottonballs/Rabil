@@ -35,6 +35,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokens.emplace_back(TokenType::X, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "deref") {
         tokens.emplace_back(TokenType::Deref, tokenBeingBuilt);
+    } else if (tokenBeingBuilt == "malloc") {
+        tokens.emplace_back(TokenType::Malloc, tokenBeingBuilt);
 //========================================= Operators =========================================
     } else if (tokenBeingBuilt == "->") {
         tokens.emplace_back(TokenType::Arrow, tokenBeingBuilt);

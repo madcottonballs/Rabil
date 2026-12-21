@@ -508,6 +508,14 @@ public:
         : expression(std::move(expression)) {}
 };
 
+class MallocExpression : public Expression {
+public:
+    std::unique_ptr<Expression> expression;
+
+    explicit MallocExpression(std::unique_ptr<Expression> expression)
+        : expression(std::move(expression)) {}
+};
+
 class DerefExpression : public Expression {
 public:
     std::string varName;
