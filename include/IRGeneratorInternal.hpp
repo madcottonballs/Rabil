@@ -107,16 +107,18 @@ private:
     
     llvm::Function* declareFunction(const FunctionDecStatement& definition);
     void generateFunctionBody(const FunctionDecStatement& definition);
-    llvm::Value* generateStatement(const Statement& statement);
+    llvm::Value* generateStatement(const Statement& statement, llvm::BasicBlock* breakJump = nullptr, llvm::BasicBlock* nextJump = nullptr);
     llvm::Value* generateScalarVariableReassignment(const VariableReassignment* reassignment);
     llvm::Value* generateIndexedVariableReassignment(const IndexedVariableReassignment* definition);
-    llvm::Value* generateIf(const IfStatement* definition);
-    llvm::Value* generateIfElse(const IfElseStatement* definition);
+    llvm::Value* generateIf(const IfStatement* definition, llvm::BasicBlock* breakJump, llvm::BasicBlock* nextJump);
+    llvm::Value* generateIfElse(const IfElseStatement* definition, llvm::BasicBlock* breakJump, llvm::BasicBlock* nextJump);
     llvm::Value* generateWhile(const WhileStatement* definition);
     llvm::Value* generateUnCondLoop(const UnCondLoopStatement* definition);
     llvm::Value* generateIterativeLoop(const IterativeLoopStatement* definition);
     llvm::Value* generateSpecifiedLoop(const SpecifiedLoopStatement* definition);
     llvm::Value* generateVarDecleration(const VariableDeclaration* declaration);
+    llvm::Value* generateBreak(const BreakStatement* breakStatement, llvm::BasicBlock* breakJump);
+    llvm::Value* generateNext(const NextStatement* nextStatement, llvm::BasicBlock* nextJump);    
 
     llvm::Type* getFunctionType(const std::string& name);
     ValueKind getValueKind(const std::string& name) const;

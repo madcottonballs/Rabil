@@ -2,7 +2,9 @@
 
 // Convert a top-level AST statement into LLVM instructions. Statements
 // that produce a runtime value return its LLVM Value; others return null.
-llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& statement) {
+// the breakJump and nextJump arguments are used in loops so if the statement happens to be a break or next statement it knows which BasicBlock to jump to.
+// The default values of breakJump and nextJump are nullptr, so if we reach a break or next statement and their nullptr's we know we're not in a loop and need to error.
+llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& statement, llvm::BasicBlock* breakJump, llvm::BasicBlock* nextJump) {
     // variable assignment
     if (const auto* declaration =
             dynamic_cast<const VariableDeclaration*>(&statement)) {
@@ -18,6 +20,8 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
             dynamic_cast<const IndexedVariableReassignment*>(&statement)) {
         return generateIndexedVariableReassignment(indexedReassignment);
     }
+
+
 
     if (const auto* comadd = // compound add
             dynamic_cast<const CompoundAdd*>(&statement)) {
@@ -100,12 +104,19 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
         return result.value;
     }
 
+    if (const auto* nextStatement = dynamic_cast<const NextStatement*>(&statement)) {
+        return generateNext(nextStatement, nextJump);
+    }
+    if (const auto* breakStatement = dynamic_cast<const BreakStatement*>(&statement)) {
+        return generateBreak(breakStatement, breakJump);
+    }
+
     if (const auto* ifStatement = dynamic_cast<const IfStatement*>(&statement)) {
-        return generateIf(ifStatement);
+        return generateIf(ifStatement, breakJump, nextJump);
     }
 
     if (const auto* ifElseStatement = dynamic_cast<const IfElseStatement*>(&statement)) {
-        return generateIfElse(ifElseStatement);
+        return generateIfElse(ifElseStatement, breakJump, nextJump);
     }
 
     if (const auto* whileStatement = dynamic_cast<const WhileStatement*>(&statement)) {

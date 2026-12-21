@@ -96,6 +96,11 @@ statements:
         SpecifiedLoop.
         Executes the block the number of times specified by the integer.
         The identifier is a new variable that is incremented by 1 each time the loop is executed. It starts at 0.
+    next;
+        Jump to the start of the loop. Can only be used in a loop.
+        If the loop performs some action before running the body (such as a iterative loop incrementing an index), that action will still happen again before the body is run.
+    break;
+        Breaks from a loop. Can only be used in a loop.
     deref(|identifier|);
         Dereferences a pointer variable and returns the value it points to.
         Cannot dereference an expression. Only variables can be dereferenced.
@@ -178,7 +183,6 @@ Things needed to be added:
     Support for strings in the equal as well as not equal operators
     Add the stringlib library
     Add format(|string|, |vec<string>|)
-    Break statement
     Cmd function expression
     increment and decrement operators
     indexed ptr reassignment statements;

@@ -33,6 +33,8 @@ enum class TokenType {
     Times,
     Deref,
     Malloc,
+    Break,
+    Next,
 
     // Keywords/Operators
     And,

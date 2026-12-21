@@ -421,6 +421,14 @@ std::unique_ptr<Statement> Parser::parseStatement() {
         return parseReturnStatement();
     }
 
+    if (check(TokenType::Break)) {
+        return parseBreakStatement();
+    }
+    if (check(TokenType::Next)) {
+        return parseNextStatement();
+    }
+
+
 
     if (check(TokenType::Identifier)) {
         if (position + 1 < tokens.size()) {
@@ -945,10 +953,31 @@ std::unique_ptr<Statement> Parser::parseExitStatement() { // correct syntax: exi
     );
 }
 
-std::unique_ptr<Statement> Parser::parseNopStatement() { // correct syntax: nop
+std::unique_ptr<Statement> Parser::parseNopStatement() { // correct syntax: nop;
     advance(); // Consume 'nop'.
+    if (!(match(TokenType::Semicolon))) {
+        reportParserError("Expected semicolon following nop statement");
+    }
     return std::make_unique<NopStatement>(); 
 }
+
+std::unique_ptr<Statement> Parser::parseBreakStatement() { // correct syntax: break;
+    advance(); // Consume 'break'.
+    if (!(match(TokenType::Semicolon))) {
+        reportParserError("Expected semicolon following break statement");
+    }
+
+    return std::make_unique<BreakStatement>(); 
+}
+std::unique_ptr<Statement> Parser::parseNextStatement() { // correct syntax: next;
+    advance(); // Consume 'next'.
+    if (!(match(TokenType::Semicolon))) {
+        reportParserError("Expected semicolon following next statement");
+    }
+
+    return std::make_unique<NextStatement>(); 
+}
+
 
 // ---------------- PROGRAM PARSING ----------------
 

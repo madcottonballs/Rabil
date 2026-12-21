@@ -417,6 +417,17 @@ public:
         : expression(std::move(expression)) {}
 };
 
+class BreakStatement : public Statement {
+public:
+    BreakStatement() = default;
+};
+
+class NextStatement : public Statement {
+public:
+    NextStatement() = default;
+};
+
+
 class IfStatement : public Statement {
 public:
     std::unique_ptr<Expression> expression;

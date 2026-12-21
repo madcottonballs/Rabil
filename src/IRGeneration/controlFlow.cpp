@@ -92,7 +92,7 @@ void rabil::detail::CodeGenerator::generateFunctionBody(const FunctionDecStateme
     pointerTargetKinds = std::move(savedPointerTargetKinds);
 }
 
-llvm::Value* rabil::detail::CodeGenerator::generateIf(const IfStatement* definition) {
+llvm::Value* rabil::detail::CodeGenerator::generateIf(const IfStatement* definition, llvm::BasicBlock* breakJump, llvm::BasicBlock* nextJump) {
     llvm::Value* conditional = generateExpression(*(definition->expression));
     llvm::Function* currentFunction = builder.GetInsertBlock()->getParent();
 
@@ -107,7 +107,7 @@ llvm::Value* rabil::detail::CodeGenerator::generateIf(const IfStatement* definit
         if (currentBlockIsTerminated()) {
             break;
         }
-        generateStatement(*statement);
+        generateStatement(*statement, breakJump, nextJump);
     }
     // a jump to the merge block is necessary even when it does cascade into merge automatically because llvm requires all blocks to have a terminator
     if (!currentBlockIsTerminated()) {
@@ -157,7 +157,7 @@ mergeLoop:
         if (currentBlockIsTerminated()) {
             break;
         }
-        generateStatement(*statement);
+        generateStatement(*statement, mergeBlock, condBlock);
     }
     builder.CreateBr(condBlock);
 
@@ -196,7 +196,7 @@ mergeLoop:
         if (currentBlockIsTerminated()) {
             break;
         }
-        generateStatement(*statement);
+        generateStatement(*statement, mergeBlock, bodyBlock);
     }
 
     llvm::Value* returnValue = builder.CreateBr(bodyBlock); // jump back to start of body block
@@ -255,7 +255,7 @@ MergeLoop:
         if (currentBlockIsTerminated()) {
             break;
         }
-        generateStatement(*statement);
+        generateStatement(*statement, mergeBlock, latchBlock);
     }
     builder.CreateBr(latchBlock);
 
@@ -272,6 +272,22 @@ MergeLoop:
     variableTypes.erase(definition->name);
 
     return returnValue;
+}
+
+llvm::Value* rabil::detail::CodeGenerator::generateBreak(const BreakStatement* breakStatement, llvm::BasicBlock* breakJump) {
+    if (breakJump == nullptr) {
+        throw std::runtime_error("Tried to use break statement outside of a loop");
+    }
+
+    return builder.CreateBr(breakJump);
+}
+
+llvm::Value* rabil::detail::CodeGenerator::generateNext(const NextStatement* nextStatement, llvm::BasicBlock* nextJump) {
+    if (nextJump == nullptr) {
+        throw std::runtime_error("Tried to use next statement outside of a loop");
+    }
+
+    return builder.CreateBr(nextJump);
 }
 
 llvm::Value* rabil::detail::CodeGenerator::generateSpecifiedLoop(const SpecifiedLoopStatement* definition) {
@@ -332,7 +348,7 @@ mergeLoop:
         if (currentBlockIsTerminated()) {
             break;
         }
-        generateStatement(*statement);
+        generateStatement(*statement, mergeBlock, latchBlock);
     }
     builder.CreateBr(latchBlock);
 
@@ -362,7 +378,7 @@ mergeLoop:
     return returnValue;
 }
 
-llvm::Value* rabil::detail::CodeGenerator::generateIfElse(const IfElseStatement* definition) {
+llvm::Value* rabil::detail::CodeGenerator::generateIfElse(const IfElseStatement* definition, llvm::BasicBlock* breakJump, llvm::BasicBlock* nextJump) {
     llvm::Value* conditional = generateExpression(*(definition->expression));
     llvm::Function* currentFunction = builder.GetInsertBlock()->getParent();
 
@@ -381,7 +397,7 @@ llvm::Value* rabil::detail::CodeGenerator::generateIfElse(const IfElseStatement*
         if (currentBlockIsTerminated()) {
             break;
         }
-        generateStatement(*statement);
+        generateStatement(*statement, breakJump, nextJump);
     }
 
     // a jump to the merge block is necessary even when it does cascade into merge automatically because llvm requires all blocks to have a terminator
@@ -396,7 +412,7 @@ llvm::Value* rabil::detail::CodeGenerator::generateIfElse(const IfElseStatement*
         if (currentBlockIsTerminated()) {
             break;
         }
-        generateStatement(*statement);
+        generateStatement(*statement, breakJump, nextJump);
     }
     
     // a jump to the merge block is necessary even when it does cascade into merge automatically because llvm requires all blocks to have a terminator
