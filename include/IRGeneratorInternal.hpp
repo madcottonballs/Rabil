@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AST.hpp"
+#include "Token.hpp"
 
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Constants.h>
@@ -23,6 +24,51 @@
 
 namespace rabil::detail {
 
+// LLVM's Value only describes the LLVM IR value. ValueKind keeps the source
+// language meaning that LLVM's types cannot always distinguish (for example,
+// both a string and a user pointer have LLVM type `ptr`).
+struct TypedValue {
+    llvm::Value* value;
+    ValueKind kind;
+
+    // For arrays, this is the kind of each element. For pointers, it is the
+    // kind of the value that the pointer refers to.
+    ValueKind containedKind = ValueKind::I8;
+
+    // Most LLVM values have an unambiguous scalar kind. This constructor
+    // keeps existing arithmetic and LLVM builder code simple; expressions
+    // whose source kind is ambiguous (ptr/string, i8/char, and arrays) use
+    // the constructor below with an explicit ValueKind.
+    TypedValue(llvm::Value* value)
+        : value(value), kind(inferKind(value)) {}
+
+    TypedValue(
+        llvm::Value* value,
+        ValueKind kind,
+        ValueKind containedKind = ValueKind::I8
+    )
+        : value(value), kind(kind), containedKind(containedKind) {}
+
+    // These operators let LLVM builder calls continue to receive the raw
+    // llvm::Value* while code can also inspect the source-level kind.
+    operator llvm::Value*() const { return value; }
+    llvm::Value* operator->() const { return value; }
+
+private:
+    static ValueKind inferKind(llvm::Value* value) {
+        llvm::Type* type = value->getType();
+        if (type->isIntegerTy(1)) return ValueKind::Bool;
+        if (type->isIntegerTy(8)) return ValueKind::I8;
+        if (type->isIntegerTy(16)) return ValueKind::I16;
+        if (type->isIntegerTy(32)) return ValueKind::I32;
+        if (type->isIntegerTy(64)) return ValueKind::I64;
+        if (type->isFloatingPointTy()) return ValueKind::Float;
+        if (type->isArrayTy()) return ValueKind::Array;
+        if (type->isPointerTy()) return ValueKind::Ptr;
+        throw std::runtime_error("cannot infer a ValueKind from this LLVM type");
+    }
+};
+
 class CodeGenerator {
 public:
     std::string generate(const Program& program);
@@ -32,9 +78,14 @@ private:
     llvm::IRBuilder<> builder{context};
     std::unique_ptr<llvm::Module> module;
     std::unordered_map<std::string, llvm::AllocaInst*> variables;
+    std::unordered_map<std::string, ValueKind> variableTypes;
     // LLVM uses opaque pointers, so a pointer value does not tell us what it
     // points to. Keep the fixed-size array type beside each array variable.
     std::unordered_map<std::string, llvm::ArrayType*> arrayVariables;
+    std::unordered_map<std::string, ValueKind> arrayElementKinds;
+    std::unordered_map<std::string, ValueKind> pointerTargetKinds;
+    std::unordered_map<std::string, ValueKind> functionReturnKinds;
+    std::unordered_map<std::string, std::vector<ValueKind>> functionParameterKinds;
 
     bool currentBlockIsTerminated() const;
     llvm::FunctionCallee getPrintf();
@@ -43,14 +94,15 @@ private:
         const llvm::Twine& name
     );
 
-    llvm::Value* generateExpression(const Expression& expression);
-    llvm::Value* generateCallExpression(const FunctionCallExpression& call);
-    llvm::Value* generateUnaryExpression(const UnaryExpression& unary);
-    llvm::Value* generateBinaryExpression(const BinaryExpression& expression);
-    llvm::Value* generatePrint(const Expression& expression);
-    llvm::Value* generateInputExpression();
-    llvm::Value* generateTypeOf(const Expression& expression);
-    llvm::Value* generateArrowExpression(const ArrowExpression& definition);
+    TypedValue generateExpression(const Expression& expression);
+    TypedValue generateCallExpression(const FunctionCallExpression& call);
+    TypedValue generateUnaryExpression(const UnaryExpression& unary);
+    TypedValue generateBinaryExpression(const BinaryExpression& expression);
+    TypedValue generatePrint(const Expression& expression);
+    TypedValue generateInputExpression();
+    TypedValue generateTypeOf(const Expression& expression);
+    TypedValue generateArrowExpression(const ArrowExpression& definition);
+    TypedValue generateDeref(const DerefExpression& definition);
     
     llvm::Function* declareFunction(const FunctionDecStatement& definition);
     void generateFunctionBody(const FunctionDecStatement& definition);
@@ -63,8 +115,10 @@ private:
     llvm::Value* generateUnCondLoop(const UnCondLoopStatement* definition);
     llvm::Value* generateIterativeLoop(const IterativeLoopStatement* definition);
     llvm::Value* generateSpecifiedLoop(const SpecifiedLoopStatement* definition);
+    llvm::Value* generateVarDecleration(const VariableDeclaration* declaration);
 
     llvm::Type* getFunctionType(const std::string& name);
+    ValueKind getValueKind(const std::string& name) const;
     
     llvm::Value* generateCompound(
         const std::string& variableName,

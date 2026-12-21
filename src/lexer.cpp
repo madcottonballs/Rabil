@@ -33,6 +33,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokens.emplace_back(TokenType::Nop, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "x") {
         tokens.emplace_back(TokenType::X, tokenBeingBuilt);
+    } else if (tokenBeingBuilt == "deref") {
+        tokens.emplace_back(TokenType::Deref, tokenBeingBuilt);
 //========================================= Operators =========================================
     } else if (tokenBeingBuilt == "->") {
         tokens.emplace_back(TokenType::Arrow, tokenBeingBuilt);
@@ -83,7 +85,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokenBeingBuilt == "string" ||
         tokenBeingBuilt == "float" || 
         tokenBeingBuilt == "bool" || 
-        tokenBeingBuilt == "char") 
+        tokenBeingBuilt == "char" ||
+        tokenBeingBuilt == "ptr") 
         {
         tokens.emplace_back(TokenType::TypeRef, tokenBeingBuilt);
     } else {
@@ -204,6 +207,11 @@ std::vector<Token> Lexer::tokenize(std::string source) {
                 tokens = closePreviousToken(tokens, tokenBeingBuilt);
                 tokenBeingBuilt.clear();
                 tokens.emplace_back(TokenType::Minus, "-");
+                break;
+            case '&':
+                tokens = closePreviousToken(tokens, tokenBeingBuilt);
+                tokenBeingBuilt.clear();
+                tokens.emplace_back(TokenType::Ampersand, "&");
                 break;
             case ';':
                 line++;

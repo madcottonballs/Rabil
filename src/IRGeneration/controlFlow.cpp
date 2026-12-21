@@ -11,9 +11,11 @@ llvm::Function* rabil::detail::CodeGenerator::declareFunction(const FunctionDecS
         );
     }
 
-    std::vector<llvm::Type*> parameterTypes;
+    std::vector<llvm::Type*> parameterTypes; 
+    std::vector<ValueKind> parameterKinds;
     for (const Token& parameter : definition.paramTypes) {
         parameterTypes.push_back(getFunctionType(parameter.value));
+        parameterKinds.push_back(getValueKind(parameter.value));
     }
 
     if (module->getFunction(definition.functionName)) {
@@ -31,6 +33,10 @@ llvm::Function* rabil::detail::CodeGenerator::declareFunction(const FunctionDecS
         definition.functionName,
         *module
     );
+    functionReturnKinds.emplace(
+        definition.functionName, getValueKind(definition.functionType)
+    );
+    functionParameterKinds.emplace(definition.functionName, std::move(parameterKinds));
 
     auto parameterName = definition.paramNames.begin();
     for (llvm::Argument& argument : function->args()) {
@@ -48,15 +54,26 @@ void rabil::detail::CodeGenerator::generateFunctionBody(const FunctionDecStateme
 
     auto savedVariables = std::move(variables);
     variables.clear();
+    auto savedVariableTypes = std::move(variableTypes);
+    variableTypes.clear();
     auto savedArrayVariables = std::move(arrayVariables);
     arrayVariables.clear();
+    auto savedArrayElementKinds = std::move(arrayElementKinds);
+    arrayElementKinds.clear();
+    auto savedPointerTargetKinds = std::move(pointerTargetKinds);
+    pointerTargetKinds.clear();
     auto parameterName = definition.paramNames.begin();
+    auto parameterType = definition.paramTypes.begin();
     for (llvm::Argument& argument : function->args()) {
         llvm::AllocaInst* slot =
             builder.CreateAlloca(argument.getType(), nullptr, parameterName->value);
         builder.CreateStore(&argument, slot);
         variables.emplace(parameterName->value, slot);
+        variableTypes.emplace(
+            parameterName->value, getValueKind(parameterType->value)
+        );
         ++parameterName;
+        ++parameterType;
     }
 
     for (const auto& statement : definition.body) {
@@ -69,7 +86,10 @@ void rabil::detail::CodeGenerator::generateFunctionBody(const FunctionDecStateme
         );
     }
     variables = std::move(savedVariables);
+    variableTypes = std::move(savedVariableTypes);
     arrayVariables = std::move(savedArrayVariables);
+    arrayElementKinds = std::move(savedArrayElementKinds);
+    pointerTargetKinds = std::move(savedPointerTargetKinds);
 }
 
 llvm::Value* rabil::detail::CodeGenerator::generateIf(const IfStatement* definition) {
@@ -225,6 +245,7 @@ MergeLoop:
     llvm::AllocaInst* slot = builder.CreateAlloca(llvm_i32_type, nullptr, definition->name);  // allocates the variable
     llvm::Value* returnValue = builder.CreateStore(initialValue, slot);                                                                    // loads 0 into variable
     variables.emplace(definition->name, slot);                                                                 // adds the variable to the variables
+    variableTypes[definition->name] = ValueKind::I32;
 
     builder.CreateBr(bodyBlock); // jump to start of body block
 
@@ -248,6 +269,7 @@ MergeLoop:
     // generate merge block
     builder.SetInsertPoint(mergeBlock);
     variables.erase(definition->name); // erase generated variable
+    variableTypes.erase(definition->name);
 
     return returnValue;
 }
@@ -300,6 +322,7 @@ mergeLoop:
     llvm::AllocaInst* slot = builder.CreateAlloca(llvm_i32_type, nullptr, definition->name);  // allocates the variable
     builder.CreateStore(initialValue, slot);          // loads 0 into variable
     variables.emplace(definition->name, slot);        // adds the variable to the variables for reference in the body block
+    variableTypes[definition->name] = ValueKind::I32;
 
     builder.CreateBr(bodyBlock); // jump to start of body block
 
@@ -334,6 +357,7 @@ mergeLoop:
     // generate merge block
     builder.SetInsertPoint(mergeBlock);
     variables.erase(definition->name); // erase generated variable
+    variableTypes.erase(definition->name);
 
     return returnValue;
 }

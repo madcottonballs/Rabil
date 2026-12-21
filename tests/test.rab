@@ -1,5 +1,14 @@
+/*
 let var = [i32 x 2];
 let foo = 0;
 var[foo] = 100;
-var[foo + foo] = 150;
+var[1] = 150;
+
 print(var);
+print(var[0]);
+print(var[1]);
+*/
+
+let foo = 10;
+let y = &(foo + 1);
+print(deref(y)); // 10

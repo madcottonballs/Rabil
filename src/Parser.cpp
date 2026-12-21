@@ -111,12 +111,15 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
     }
 
 
-    if (match(TokenType::Identifier)) {
-        const Token& token = tokens[position - 1];
+    if (check(TokenType::Identifier)) {
+        const Token& identifier = currentToken();
+        advance();
         if (check(TokenType::LeftParen)) {
-            return parseFunctionCall(token.value);
+            return parseFunctionCall(identifier.value);
+        } else if (check(TokenType::LeftSquare)) {
+            return parseIndexedVariableExpression(identifier.value); // cursor is over opening left square bracket
         }
-        return std::make_unique<VariableExpression>(token.value);
+        return std::make_unique<VariableExpression>(identifier.value);
     }
 
     if (match(TokenType::Print)) {
@@ -125,6 +128,10 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
 
     if (match(TokenType::TypeOf)) {
         return parseTypeOfExpression();
+    }
+
+    if (match(TokenType::Deref)) {
+        return parseDerefExpression();
     }
 
     if (match(TokenType::Input)) {
@@ -209,6 +216,24 @@ std::unique_ptr<Expression> Parser::parsePrintExpression() {
     return std::make_unique<PrintExpression>(std::move(expression));
 }
 
+std::unique_ptr<Expression> Parser::parseDerefExpression() {
+    if (!match(TokenType::LeftParen)) {
+        reportParserError("Expected '(' after 'deref'.");
+    }
+
+    Token var = currentToken();
+    if (!match(TokenType::Identifier)) {
+        reportParserError("Expected a variable name to be passed into deref() function.");
+    }
+
+    if (!match(TokenType::RightParen)) {
+        reportParserError("Expected ')' after deref expression.");
+    }
+
+    return std::make_unique<DerefExpression>(std::move(var.value));
+}
+
+
 std::unique_ptr<Expression> Parser::parseTypeOfExpression() {
     if (!match(TokenType::LeftParen)) {
         reportParserError("Expected '(' after 'typeOf'.");
@@ -243,6 +268,22 @@ std::unique_ptr<Expression> Parser::parseArrowExpression() { // [expression] -> 
     );
 }
 
+// cursor is over opening left bracket
+std::unique_ptr<Expression> Parser::parseIndexedVariableExpression(std::string varName) {
+    std::unique_ptr<Expression> index;
+    if (!match(TokenType::LeftSquare)) {
+        reportParserError("Expected left square bracket following identifier in indexed variable retrieval");
+    }
+
+    index = parseAddition(); 
+
+    if (!match(TokenType::RightSquare)) {
+        reportParserError("Expected right square bracket following index expression in indexed variable retrieval");
+    }
+
+    return std::make_unique<IndexedVariableExpression>(std::move(varName), std::move(index));
+}
+
 // Unary minus.
 std::unique_ptr<Expression> Parser::parseUnary() {
 
@@ -254,6 +295,11 @@ std::unique_ptr<Expression> Parser::parseUnary() {
     } else if (match(TokenType::Not)) {
         return std::make_unique<UnaryExpression>(
             TokenType::Not,
+            parseUnary()
+        );
+    } else if (match(TokenType::Ampersand)) {
+        return std::make_unique<UnaryExpression>(
+            TokenType::Ampersand,
             parseUnary()
         );
     }

@@ -96,6 +96,9 @@ statements:
         SpecifiedLoop.
         Executes the block the number of times specified by the integer.
         The identifier is a new variable that is incremented by 1 each time the loop is executed. It starts at 0.
+    deref(|identifier|);
+        Dereferences a pointer variable and returns the value it points to.
+        Cannot dereference an expression. Only variables can be dereferenced.
 operators:
     |value| == |value|
         Checks if the values have the same value and same type.
@@ -153,8 +156,8 @@ operators:
         Returns the remainder of the left numeric value divided by the right numeric value.
         Throws an error if the types are mismatched.
         Returns a numeric value.
-
-
+    &|variable|
+        Returns a pointer to the variable. The variable must be a variable and not an expression.
 
 comments:
     //: Opens a single-line comment that terminates at the newline

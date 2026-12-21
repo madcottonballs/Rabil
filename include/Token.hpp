@@ -13,6 +13,7 @@ enum class TokenType {
     i32,
     i64,
     Char,
+    Ptr,
     X,
 
     // Keywords
@@ -30,6 +31,7 @@ enum class TokenType {
     While,
     Loop,
     Times,
+    Deref,
 
     // Keywords/Operators
     And,
@@ -46,6 +48,7 @@ enum class TokenType {
     Dot,
     Arrow,
     Modulo,
+    Ampersand,
     
     Greater,
     Less,
@@ -72,6 +75,19 @@ enum class TokenType {
     // Special
     EndOfFile,
     Unknown
+};
+
+enum class ValueKind {
+    I8,
+    I16,
+    I32,
+    I64,
+    Float,
+    Bool,
+    String,
+    Char,
+    Ptr,
+    Array
 };
 
 struct Token {

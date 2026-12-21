@@ -7,7 +7,7 @@
     // whether the base-class reference really refers to that derived class;
     // the cast returns nullptr if it does not. This is how the generator
     // distinguishes, for example, an IntegerLiteral from a BinaryExpression.
-llvm::Value* rabil::detail::CodeGenerator::generateExpression(const Expression& expression) {
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const Expression& expression) {
 
         // ================================== TYPE GENERATION (converts a literal to llvm::Value*) ==================================
         if (const auto* i64 =
@@ -81,14 +81,19 @@ llvm::Value* rabil::detail::CodeGenerator::generateExpression(const Expression& 
 
             llvm::ArrayType* llvmArrayBundle = llvm::ArrayType::get(elementType, Array->numOfElements);
 
-            return builder.CreateAlloca(llvmArrayBundle, nullptr, "arraytmp");
+            return TypedValue(
+                builder.CreateAlloca(llvmArrayBundle, nullptr, "arraytmp"),
+                ValueKind::Array,
+                getValueKind(Array->type)
+            );
         }
 
 
         if (const auto* character =
                 dynamic_cast<const CharLiteral*>(&expression)) {
-            return builder.getInt8(
-                static_cast<unsigned char>(character->value)
+            return TypedValue(
+                builder.getInt8(static_cast<unsigned char>(character->value)),
+                ValueKind::Char
             );
         }
 
@@ -107,7 +112,10 @@ llvm::Value* rabil::detail::CodeGenerator::generateExpression(const Expression& 
                 dynamic_cast<const StringLiteral*>(&expression)) {
             // A string is stored once as a global byte array in the Module.
             // Return a pointer to its first character so other IR can use it.
-            return createStringPointer(string->value, "string");
+            return TypedValue(
+                createStringPointer(string->value, "string"),
+                ValueKind::String
+            );
         }
 
         // ================================== Keywords in an expression ==================================
@@ -120,6 +128,12 @@ llvm::Value* rabil::detail::CodeGenerator::generateExpression(const Expression& 
                 dynamic_cast<const TypeOfExpression*>(&expression)) {
             return generateTypeOf(*typeof->expression);
         }
+
+        if (const auto* deref =
+                dynamic_cast<const DerefExpression*>(&expression)) {
+            return generateDeref(*deref);
+        }
+
 
         if (dynamic_cast<const InputExpression*>(&expression)) {
             return generateInputExpression();
@@ -143,12 +157,70 @@ llvm::Value* rabil::detail::CodeGenerator::generateExpression(const Expression& 
                 );
             }
 
-            return builder.CreateLoad(
+            llvm::Value* loaded = builder.CreateLoad(
                 found->second->getAllocatedType(),
                 found->second,
                 variable->name
             );
+            auto kind = variableTypes.find(variable->name);
+            if (kind == variableTypes.end()) {
+                throw std::runtime_error(
+                    "missing ValueKind for variable '" + variable->name + "'"
+                );
+            }
+            ValueKind containedKind = ValueKind::I8;
+            if (kind->second == ValueKind::Array) {
+                containedKind = arrayElementKinds.at(variable->name);
+            } else if (kind->second == ValueKind::Ptr) {
+                const auto target = pointerTargetKinds.find(variable->name);
+                if (target != pointerTargetKinds.end()) {
+                    containedKind = target->second;
+                }
+            }
+            return TypedValue(loaded, kind->second, containedKind);
         }
+
+        if (const auto* indexedVariable =
+                dynamic_cast<const IndexedVariableExpression*>(&expression)) {
+            // Look up a variable that was recorded when its let declaration
+            // was generated. find() returns an iterator; end() means "not
+            // present". This catches typos/use-before-declaration early.
+            const auto slotIt = variables.find(indexedVariable->name);
+            if (slotIt == variables.end()) {
+                throw std::runtime_error(
+                    "use of undeclared variable '" + indexedVariable->name + "'"
+                );
+            }
+            auto typeIt = arrayVariables.find(indexedVariable->name);
+            if (typeIt == arrayVariables.end()) {
+                throw std::runtime_error("unknown array: " + indexedVariable->name);
+            }
+            
+            llvm::ArrayType* arrayType = typeIt->second;
+
+            // The variable slot contains the pointer to the array.
+            llvm::Value* arrayPointer = builder.CreateLoad(
+                slotIt->second->getAllocatedType(),
+                slotIt->second,
+                "array.ptr"
+            );
+
+            llvm::Value* index = generateExpression(*(indexedVariable->index));
+
+            // GEP indices: 0 selects the array object; index selects its element.
+            llvm::Value* elementPointer = builder.CreateInBoundsGEP(
+                arrayType,
+                arrayPointer,
+                {builder.getInt32(0), index},
+                "element.ptr"
+            );
+
+            llvm::Value* element = builder.CreateLoad(
+                arrayType->getElementType(), elementPointer, "element"
+            );
+            return TypedValue(element, arrayElementKinds.at(indexedVariable->name));
+        }
+
 
         // ================================== EXPRESSIONS WITH SUB-NODES ==================================
         if (const auto* unary =
@@ -173,7 +245,41 @@ llvm::Value* rabil::detail::CodeGenerator::generateExpression(const Expression& 
         throw std::runtime_error("unsupported expression in LLVM IR generator");
     }
 
-llvm::Value* rabil::detail::CodeGenerator::generateArrowExpression(const ArrowExpression& definition) {
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateDeref(const DerefExpression& definition) {
+    auto it = variables.find(definition.varName);
+
+    if (it == variables.end()) {
+        throw std::runtime_error("Could not find variable referenced in a deref() function");
+    }
+
+    auto target = pointerTargetKinds.find(definition.varName);
+    if (target == pointerTargetKinds.end()) {
+        throw std::runtime_error("unknown pointer target type");
+    }
+
+    llvm::Type* targetType = nullptr;
+    switch (target->second) {
+    case ValueKind::I8:    targetType = builder.getInt8Ty(); break;
+    case ValueKind::I16:   targetType = builder.getInt16Ty(); break;
+    case ValueKind::I32:   targetType = builder.getInt32Ty(); break;
+    case ValueKind::I64:   targetType = builder.getInt64Ty(); break;
+    case ValueKind::Float: targetType = builder.getDoubleTy(); break;
+    case ValueKind::Bool:  targetType = builder.getInt1Ty(); break;
+    case ValueKind::Char:  targetType = builder.getInt8Ty(); break;
+    case ValueKind::String: targetType = builder.getPtrTy(); break;
+    case ValueKind::Ptr:   targetType = builder.getPtrTy(); break;  
+    default:
+        throw std::runtime_error("cannot dereference this ValueKind");
+    }      
+
+    llvm::AllocaInst* slot = it->second;
+
+    llvm::Value* derefAddress = builder.CreateLoad(slot->getAllocatedType(), slot, "derefAddress");
+    llvm::Value* derefValue = builder.CreateLoad(targetType, derefAddress, "derefValue");
+    return TypedValue(derefValue);
+}
+
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateArrowExpression(const ArrowExpression& definition) {
     llvm::Value* lhs = generateExpression(*(definition.expression));
     llvm::Value* converted;
 
@@ -243,10 +349,10 @@ llvm::Value* rabil::detail::CodeGenerator::generateArrowExpression(const ArrowEx
         }
     }
 
-    return converted;
+    return TypedValue(converted, getValueKind(definition.destType));
 }
 
-llvm::Value* rabil::detail::CodeGenerator::generateCallExpression(const FunctionCallExpression& call) {
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateCallExpression(const FunctionCallExpression& call) {
     llvm::Function* function = module->getFunction(call.functionName);
     if (!function) {
         throw std::runtime_error(
@@ -259,64 +365,104 @@ llvm::Value* rabil::detail::CodeGenerator::generateCallExpression(const Function
         );
     }
     std::vector<llvm::Value*> arguments;
+    const auto expectedKinds = functionParameterKinds.find(call.functionName);
     for (std::size_t i = 0; i < call.arguments.size(); ++i) {
-        llvm::Value* argument = generateExpression(*call.arguments[i]);
+        TypedValue argument = generateExpression(*call.arguments[i]);
         auto parameter = function->arg_begin();
         std::advance(parameter, static_cast<std::ptrdiff_t>(i));
-        if (argument->getType() != parameter->getType()) {
+        if (argument->getType() != parameter->getType() ||
+            expectedKinds == functionParameterKinds.end() ||
+            argument.kind != expectedKinds->second.at(i)) {
             throw std::runtime_error(
                 "argument type mismatch in call to '" + call.functionName + "'"
             );
         }
-        arguments.push_back(argument);
+        arguments.push_back(argument.value);
     }
-    return builder.CreateCall(function, arguments, "calltmp");
+    llvm::Value* result = builder.CreateCall(function, arguments, "calltmp");
+    const auto returnKind = functionReturnKinds.find(call.functionName);
+    if (returnKind == functionReturnKinds.end()) {
+        return TypedValue(result);
+    }
+    return TypedValue(result, returnKind->second);
 
 }   
 
-llvm::Value* rabil::detail::CodeGenerator::generateUnaryExpression(const UnaryExpression& unary) {
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateUnaryExpression(const UnaryExpression& unary) {
+    // Address-of applies to a named variable's existing stack slot. Returning
+    // that slot preserves its address and records what type it points to.
+    if (unary.op == TokenType::Ampersand) {
+        const auto* variable =
+            dynamic_cast<const VariableExpression*>(unary.operand.get());
+        if (!variable) {
+            throw std::runtime_error("address-of requires a variable name");
+        }
+        const auto slot = variables.find(variable->name);
+        if (slot == variables.end()) {
+            throw std::runtime_error(
+                "cannot take the address of undeclared variable '" +
+                variable->name + "'"
+            );
+        }
+        const auto kind = variableTypes.find(variable->name);
+        if (kind == variableTypes.end()) {
+            throw std::runtime_error(
+                "missing ValueKind for variable '" + variable->name + "'"
+            );
+        }
+        return TypedValue(slot->second, ValueKind::Ptr, kind->second);
+    }
+
     // A unary expression has one child, such as the "5" in "-5".
     // Generate that child first so operand is an LLVM Value.
-    llvm::Value* operand = generateExpression(*(unary.operand));
+    TypedValue operand = generateExpression(*(unary.operand));
 
     // The parser currently only creates unary minus. Keep this check
     // explicit so new unary operators cannot silently get wrong IR.
-    if (!(unary.op == TokenType::Minus || unary.op == TokenType::Not)) {
+    if (!(unary.op == TokenType::Minus || unary.op == TokenType::Not || unary.op == TokenType::Ampersand)) {
         throw std::runtime_error("unsupported unary operator");
     }
     if (unary.op == TokenType::Minus) {
         // Floating-point and integer negation use different LLVM
         // instructions. isFloatingPointTy()/isIntegerTy() inspect type.
-        if (operand->getType()->isFloatingPointTy()) {
-            return builder.CreateFNeg(operand, "negtmp");
+        if (operand.kind == ValueKind::Float) {
+            return TypedValue(
+                builder.CreateFNeg(operand.value, "negtmp"), operand.kind
+            );
         }
         if (operand->getType()->isIntegerTy()) {
-            return builder.CreateNeg(operand, "negtmp");
+            return TypedValue(
+                builder.CreateNeg(operand.value, "negtmp"), operand.kind
+            );
         }
 
         // For example, a string cannot be negated.
         throw std::runtime_error("unary '-' requires a number");
     } else if (unary.op == TokenType::Not) {
-        if (operand->getType()->isIntegerTy(1)) {
-            return builder.CreateNot(operand, "notTmp");
+        if (operand.kind == ValueKind::Bool) {
+            return TypedValue(
+                builder.CreateNot(operand.value, "notTmp"), ValueKind::Bool
+            );
         }
         throw std::runtime_error("unary 'not' operator requires a Bool");
-
+    } else {
+        throw std::runtime_error("I don't even know how you managed to get this error.");
     }
-
+    throw std::runtime_error("I don't even know how you managed to get this error.");
 }
 
 // Generate arithmetic for a node such as "left + right".
-llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const BinaryExpression& expression) {
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateBinaryExpression(const BinaryExpression& expression) {
     // Recursion means each child can itself be a literal, variable, or
     // nested expression. For "2 + 3 * 4", the parser's AST already
     // preserves the correct order, and these calls generate its children.
-    llvm::Value* left = generateExpression(*expression.left);
-    llvm::Value* right = generateExpression(*expression.right);
+    TypedValue left = generateExpression(*expression.left);
+    TypedValue right = generateExpression(*expression.right);
 
 
     if (expression.op == TokenType::Equal) {
-        bool sameType = left->getType() == right->getType();
+        bool sameType = left->getType() == right->getType() &&
+                        left.kind == right.kind;
         if (!sameType) {
             throw std::runtime_error("Cannot compare values of different types"); 
         }
@@ -330,7 +476,8 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
         }
     
     } else if (expression.op == TokenType::NotEq) {
-        bool sameType = left->getType() == right->getType();
+        bool sameType = left->getType() == right->getType() &&
+                        left.kind == right.kind;
         if (!sameType) {
             throw std::runtime_error("Cannot compare values of different types"); 
         }
@@ -344,7 +491,8 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
         }
 
     } else if (expression.op == TokenType::GtrOrEq) {
-        bool sameType = left->getType() == right->getType();
+        bool sameType = left->getType() == right->getType() &&
+                        left.kind == right.kind;
         if (!sameType) {
             throw std::runtime_error("Cannot compare values of different types"); 
         }
@@ -358,7 +506,8 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
         }
 
     } else if (expression.op == TokenType::LessOrEq) {
-        bool sameType = left->getType() == right->getType();
+        bool sameType = left->getType() == right->getType() &&
+                        left.kind == right.kind;
         if (!sameType) {
             throw std::runtime_error("Cannot compare values of different types"); 
         }
@@ -372,7 +521,9 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
         }
 
     } else if (expression.op == TokenType::And) {
-        bool sameType = left->getType()->isIntegerTy(1) && right->getType()->isIntegerTy(1);
+        bool sameType = left.kind == right.kind &&
+                        left->getType()->isIntegerTy(1) &&
+                        right->getType()->isIntegerTy(1);
         if (!sameType) {
             throw std::runtime_error("Cannot do logical and on values that aren't of type Bool"); 
         }
@@ -380,7 +531,9 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
         return builder.CreateLogicalAnd(left, right, "andtmp");
 
     } else if (expression.op == TokenType::Or) {
-        bool sameType = left->getType()->isIntegerTy(1) && right->getType()->isIntegerTy(1);
+        bool sameType = left.kind == right.kind &&
+                        left->getType()->isIntegerTy(1) &&
+                        right->getType()->isIntegerTy(1);
         if (!sameType) {
             throw std::runtime_error("Cannot do logical or on values that aren't of type Bool"); 
         }
@@ -388,7 +541,8 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
         return builder.CreateLogicalOr(left, right, "andtmp");
     
     } else if (expression.op == TokenType::Greater) {
-        bool sameType = left->getType() == right->getType();
+        bool sameType = left->getType() == right->getType() &&
+                        left.kind == right.kind;
         if (!sameType) {
             throw std::runtime_error("Cannot compare values of different types");
         }
@@ -401,7 +555,8 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
         }
         
     } else if (expression.op == TokenType::Less) {
-        bool sameType = left->getType() == right->getType();
+        bool sameType = left->getType() == right->getType() &&
+                        left.kind == right.kind;
         if (!sameType) {
             throw std::runtime_error("Cannot compare values of different types");
         }
@@ -431,6 +586,11 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
         }
 
         const bool useFloatingPoint = leftIsFloat && rightIsFloat;
+        if (left.kind != right.kind) {
+            throw std::runtime_error(
+                "arithmetic operands must have the same Rabil type"
+            );
+        }
         if (leftIsFloat != rightIsFloat) {
             throw std::runtime_error("Either the lhs or rhs of a arithmatic operation is a float where an integer is expected.");
         }
@@ -441,15 +601,15 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
             // temporary name to make the printed IR easier for a human to read.
             switch (expression.op) {
                 case TokenType::Plus:
-                    return builder.CreateFAdd(left, right, "addtmp");
+                    return TypedValue(builder.CreateFAdd(left, right, "addtmp"), left.kind);
                 case TokenType::Minus:
-                    return builder.CreateFSub(left, right, "subtmp");
+                    return TypedValue(builder.CreateFSub(left, right, "subtmp"), left.kind);
                 case TokenType::Star:
-                    return builder.CreateFMul(left, right, "multmp");
+                    return TypedValue(builder.CreateFMul(left, right, "multmp"), left.kind);
                 case TokenType::Slash:
-                    return builder.CreateFDiv(left, right, "divtmp");
+                    return TypedValue(builder.CreateFDiv(left, right, "divtmp"), left.kind);
                 case TokenType::Modulo:
-                    return builder.CreateFRem(left, right, "remtmp");
+                    return TypedValue(builder.CreateFRem(left, right, "remtmp"), left.kind);
                 default:
                     // This should only happen if the parser gains a new
                     // binary operator without adding support here.
@@ -461,16 +621,16 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
         // operations use the non-F LLVM instruction names.
         switch (expression.op) {
             case TokenType::Plus:
-                return builder.CreateAdd(left, right, "addtmp"); // "addtmp" is the name of the llvm::Value storing the result. %addtmp = blah blah blah
+                return TypedValue(builder.CreateAdd(left, right, "addtmp"), left.kind);
             case TokenType::Minus:
-                return builder.CreateSub(left, right, "subtmp");
+                return TypedValue(builder.CreateSub(left, right, "subtmp"), left.kind);
             case TokenType::Star:
-                return builder.CreateMul(left, right, "multmp");
+                return TypedValue(builder.CreateMul(left, right, "multmp"), left.kind);
             case TokenType::Slash:
                 // Lumen integer literals are signed, so use signed division.
-                return builder.CreateSDiv(left, right, "divtmp");
+                return TypedValue(builder.CreateSDiv(left, right, "divtmp"), left.kind);
             case TokenType::Modulo:
-                return builder.CreateSRem(left, right, "remtmp");
+                return TypedValue(builder.CreateSRem(left, right, "remtmp"), left.kind);
             default:
                 // As above, fail clearly for any operator not implemented.
                 throw std::runtime_error("unsupported binary operator");
@@ -480,58 +640,63 @@ llvm::Value* rabil::detail::CodeGenerator::generateBinaryExpression(const Binary
 
 // Implement Lumen's print(expression) by calling the C printf function.
 // There's no LLVM support for signed vs unsigned, so all formatting strings use the signed version, even for unsigned values.
-llvm::Value* rabil::detail::CodeGenerator::generatePrint(const Expression& expression) {
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generatePrint(const Expression& expression) {
     // Generate the expression first. For a normal value, this is the value
     // printf will receive. For an array, it is the pointer to array storage.
-    llvm::Value* value = generateExpression(expression);
+    TypedValue value = generateExpression(expression);
 
     // LLVM uses opaque pointers, so a pointer's LLVM type does not reveal
     // whether it points to an array. An array expression returns its alloca
     // directly; an array variable returns a pointer loaded from its slot.
     llvm::Value* arrayStorage = nullptr;
     llvm::ArrayType* arrayType = nullptr;
-    if (auto* allocation = llvm::dyn_cast<llvm::AllocaInst>(value)) {
+    if (value.kind == ValueKind::Array) {
+      if (auto* allocation = llvm::dyn_cast<llvm::AllocaInst>(value.value)) {
         arrayType = llvm::dyn_cast<llvm::ArrayType>(
             allocation->getAllocatedType()
         );
         if (arrayType) {
             arrayStorage = allocation;
         }
-    } else if (const auto* variable =
-                   dynamic_cast<const VariableExpression*>(&expression)) {
+      } else if (const auto* variable =
+                   dynamic_cast<const VariableExpression*>(&expression)) { // try to cast the generic expression to a variable expression
         const auto found = arrayVariables.find(variable->name);
         if (found != arrayVariables.end()) {
             arrayType = found->second;
-            arrayStorage = value;
+            arrayStorage = value.value;
         }
+      }
     }
 
     // Choose a printf format for one scalar. The array branch calls this
     // helper once per element, while an ordinary print calls it once.
     // Boolean values are converted to the strings "true" and "false" first.
-    auto makeFormat = [&](llvm::Value*& item, bool addNewline) {
+    auto makeFormat = [&](TypedValue& item, bool addNewline) {
         const char* newline = addNewline ? "\n" : "";
-        llvm::Type* type = item->getType();
         std::string formatText;
 
-        if (type->isFloatingPointTy()) {
+        if (item.kind == ValueKind::Float) {
             formatText = std::string("%g") + newline;
-        } else if (type->isIntegerTy(1)) {
+        } else if (item.kind == ValueKind::Bool) {
             llvm::Value* trueText = createStringPointer("true", "booltrue");
             llvm::Value* falseText = createStringPointer("false", "boolfalse");
-            item = builder.CreateSelect(item, trueText, falseText, "booltext");
+            item.value = builder.CreateSelect(
+                item.value, trueText, falseText, "booltext"
+            );
             formatText = std::string("%s") + newline;
-        } else if (type->isIntegerTy(8)) {
+        } else if (item.kind == ValueKind::I8 || item.kind == ValueKind::Char) {
             formatText = std::string("%hhd") + newline;
-        } else if (type->isIntegerTy(16)) {
+        } else if (item.kind == ValueKind::I16) {
             formatText = std::string("%hd") + newline;
-        } else if (type->isIntegerTy(32)) {
+        } else if (item.kind == ValueKind::I32) {
             formatText = std::string("%d") + newline;
-        } else if (type->isIntegerTy(64)) {
+        } else if (item.kind == ValueKind::I64) {
             formatText = std::string("%lld") + newline;
-        } else if (type->isPointerTy()) {
+        } else if (item.kind == ValueKind::String) {
             // String array elements are pointers to null-terminated text.
             formatText = std::string("%s") + newline;
+        } else if (item.kind == ValueKind::Ptr) {
+            formatText = std::string("%p") + newline;
         } else {
             throw std::runtime_error(
                 "print(...) cannot print this value type"
@@ -579,9 +744,10 @@ llvm::Value* rabil::detail::CodeGenerator::generatePrint(const Expression& expre
                 elementPointer,
                 "array.element"
             );
-            llvm::Value* elementFormat = makeFormat(elementValue, false);
+            TypedValue typedElement(elementValue, value.containedKind);
+            llvm::Value* elementFormat = makeFormat(typedElement, false);
             lastPrintCall = builder.CreateCall(
-                getPrintf(), {elementFormat, elementValue}, "array.element.print"
+                getPrintf(), {elementFormat, typedElement.value}, "array.element.print"
             );
         }
 
@@ -593,10 +759,13 @@ llvm::Value* rabil::detail::CodeGenerator::generatePrint(const Expression& expre
 
     // For a non-array expression, keep the normal one-value printf path.
     llvm::Value* format = makeFormat(value, true);
-    return builder.CreateCall(getPrintf(), {format, value}, "printresult");
+    return TypedValue(
+        builder.CreateCall(getPrintf(), {format, value.value}, "printresult"),
+        ValueKind::I32
+    );
 }
     
-llvm::Value* rabil::detail::CodeGenerator::generateInputExpression() {
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateInputExpression() {
     llvm::Type* ptrTy = builder.getPtrTy();
 
     auto fgetsFn = module->getOrInsertFunction(
@@ -663,29 +832,42 @@ llvm::Value* rabil::detail::CodeGenerator::generateInputExpression() {
     );
     builder.CreateStore(builder.getInt8(0), terminator);
 
-    return buffer;
+    return TypedValue(buffer, ValueKind::String);
 }
 
 
     // Return a string describing the LLVM type produced by an expression.
-llvm::Value* rabil::detail::CodeGenerator::generateTypeOf(const Expression& expression) {
-    llvm::Type* type = generateExpression(expression)->getType();
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateTypeOf(const Expression& expression) {
+    TypedValue generated = generateExpression(expression);
     std::string typeName;
-    if (type->isIntegerTy(1)) {
+    if (generated.kind == ValueKind::Bool) {
         typeName = "bool";
-    } else if (type->isIntegerTy()) { // also handles chars
-        typeName = "i" + std::to_string(type->getIntegerBitWidth());
-    } else if (type->isFloatingPointTy()) {
+    } else if (generated.kind == ValueKind::Char) {
+        typeName = "char";
+    } else if (generated.kind == ValueKind::I8) {
+        typeName = "i8";
+    } else if (generated.kind == ValueKind::I16) {
+        typeName = "i16";
+    } else if (generated.kind == ValueKind::I32) {
+        typeName = "i32";
+    } else if (generated.kind == ValueKind::I64) {
+        typeName = "i64";
+    } else if (generated.kind == ValueKind::Float) {
         typeName = "float";
-    } else if (type->isPointerTy()) {
-        // Lumen currently uses pointers for strings in expressions.
+    } else if (generated.kind == ValueKind::String) {
         typeName = "string";
+    } else if (generated.kind == ValueKind::Ptr) {
+        typeName = "ptr";
+    } else if (generated.kind == ValueKind::Array) {
+        typeName = "array";
     } else {
         throw std::runtime_error(
             "typeOf(...) does not support this LLVM value type"
         );
     }
 
-    return createStringPointer(typeName, "typeof"); // first arg is a std::string called "value", second arg is a llvm:Twine which will become the name of the llvm::Value
+    return TypedValue(
+        createStringPointer(typeName, "typeof"), ValueKind::String
+    );
 }
 

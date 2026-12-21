@@ -53,6 +53,19 @@ llvm::Type* CodeGenerator::getFunctionType(const std::string& name) {
     throw std::runtime_error("unsupported function type '" + name + "'");
 }
 
+ValueKind CodeGenerator::getValueKind(const std::string& name) const {
+    if (name == "i8") return ValueKind::I8;
+    if (name == "i16") return ValueKind::I16;
+    if (name == "i32") return ValueKind::I32;
+    if (name == "i64") return ValueKind::I64;
+    if (name == "float") return ValueKind::Float;
+    if (name == "bool") return ValueKind::Bool;
+    if (name == "string") return ValueKind::String;
+    if (name == "char") return ValueKind::Char;
+    if (name == "ptr") return ValueKind::Ptr;
+    throw std::runtime_error("unsupported ValueKind '" + name + "'");
+}
+
 std::string CodeGenerator::generate(const Program& program) {
     module = std::make_unique<llvm::Module>("rabil", context);
     module->setTargetTriple(

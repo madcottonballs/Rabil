@@ -6,46 +6,7 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
     // variable assignment
     if (const auto* declaration =
             dynamic_cast<const VariableDeclaration*>(&statement)) {
-        // A repeated declaration would make it unclear which value a
-        // later use of the name should mean. There are no nested scopes
-        // yet, so all names share this one map.
-        if (variables.find(declaration->name) != variables.end()) {
-            throw std::runtime_error(
-                "variable '" + declaration->name + "' is already declared"
-            );
-        }
-
-        // Generate the initializer first, then remember its Value under
-        // the variable name. emplace adds one key/value pair to the map.
-        // For "let x = 1 + 2", the map stores the result of that addition.
-        llvm::Value* initialValue =
-            generateExpression(*declaration->initializer);
-        llvm::AllocaInst* slot =
-            builder.CreateAlloca(initialValue->getType(), nullptr, declaration->name);
-        builder.CreateStore(initialValue, slot);
-        variables.emplace(declaration->name, slot);
-
-        // An array expression evaluates to a pointer to its stack storage.
-        // Remember the actual array type so print(arrayName) can recover the
-        // element type and length later. Opaque LLVM pointers carry neither.
-        if (dynamic_cast<const ArrayDec*>(declaration->initializer.get())) {
-            auto* arrayStorage = llvm::dyn_cast<llvm::AllocaInst>(initialValue);
-            if (!arrayStorage) {
-                throw std::runtime_error(
-                    "array definition did not produce stack storage"
-                );
-            }
-            auto* arrayType = llvm::dyn_cast<llvm::ArrayType>(
-                arrayStorage->getAllocatedType()
-            );
-            if (!arrayType) {
-                throw std::runtime_error(
-                    "array definition did not produce an LLVM array type"
-                );
-            }
-            arrayVariables.emplace(declaration->name, arrayType);
-        }
-        return nullptr;
+        return generateVarDecleration(declaration);
     }
     // variable reassignment
     if (const auto* reassignment =
@@ -94,12 +55,17 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
         if (!builder.GetInsertBlock()->getParent() || builder.GetInsertBlock()->getParent()->getName() == "main") { // if parent function does not exist or is main
             throw std::runtime_error("return can only be used inside a function");
         }
-        llvm::Value* value = generateExpression(*returnStatement->expression);
-        if (value->getType() != builder.GetInsertBlock()->getParent()->getReturnType()) {
+        TypedValue value = generateExpression(*returnStatement->expression);
+        const std::string functionName =
+            builder.GetInsertBlock()->getParent()->getName().str();
+        const auto expectedKind = functionReturnKinds.find(functionName);
+        if (value->getType() != builder.GetInsertBlock()->getParent()->getReturnType() ||
+            expectedKind == functionReturnKinds.end() ||
+            value.kind != expectedKind->second) {
             throw std::runtime_error("function return type does not match its declared type");
         }
-        builder.CreateRet(value);
-        return value;
+        builder.CreateRet(value.value);
+        return value.value;
     }
 
     if (const auto* nopStatement = dynamic_cast<const NopStatement*>(&statement)) {
@@ -113,7 +79,7 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
             throw std::runtime_error("exit(...) can only be used at the top level");
         }
         // exit(...) is implemented as returning from generated main().
-        llvm::Value* result = generateExpression(*exit->expression);
+        TypedValue result = generateExpression(*exit->expression);
         if (!result->getType()->isIntegerTy()) {
             throw std::runtime_error("exit(...) requires an integer value");
         }
@@ -122,7 +88,7 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
         // are i64. CreateIntCast emits an instruction to convert the
         // expression to 32 bits; true requests a signed conversion.
         result = builder.CreateIntCast(
-            result,
+            result.value,
             builder.getInt32Ty(),
             true,
             "exitcode"
@@ -130,8 +96,8 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
 
         // CreateRet appends LLVM's "ret i32 ..." instruction. That ends
         // this block, so generate() ignores any later source statements.
-        builder.CreateRet(result);
-        return result;
+        builder.CreateRet(result.value);
+        return result.value;
     }
 
     if (const auto* ifStatement = dynamic_cast<const IfStatement*>(&statement)) {
@@ -163,12 +129,55 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
             // A standalone expression like "2 + 3;" has no visible result.
             // Still generate it so invalid variable use is caught consistently
             // and the expression's instructions are represented in the IR.
-        return generateExpression(*expression->expression);
+        return generateExpression(*expression->expression).value;
     }
 
     // Just like expression handling, this prevents newly added statement
     // kinds from being accidentally ignored.
-    throw std::runtime_error("unsupported statement in LLVM IR generator");
+    throw std::runtime_error("unsupported statement in statements processing of LLVM IR generator stage of front end compilation");
+}
+
+
+llvm::Value* rabil::detail::CodeGenerator::generateVarDecleration(const VariableDeclaration* declaration) {
+    // A repeated declaration would make it unclear which value a
+    // later use of the name should mean. There are no nested scopes
+    // yet, so all names share this one map.
+    if (variables.find(declaration->name) != variables.end()) {
+        throw std::runtime_error(
+            "variable '" + declaration->name + "' is already declared"
+        );
+    }
+
+    // Generate the initializer first, then remember its Value under
+    // the variable name. emplace adds one key/value pair to the map.
+    // For "let foo = 1 + 2", the map stores the result of that addition.
+    TypedValue initialValue = generateExpression(*(declaration->initializer));
+    llvm::AllocaInst* slot = builder.CreateAlloca(initialValue->getType(), nullptr, declaration->name);
+    builder.CreateStore(initialValue.value, slot);
+    variables.emplace(declaration->name, slot);
+    variableTypes.emplace(declaration->name, initialValue.kind);
+
+
+    // An array expression evaluates to a pointer to its stack storage.
+    // Remember the actual array type so internals can recover the
+    // element type and length later. Opaque LLVM pointers carry neither.
+    if (dynamic_cast<const ArrayDec*>(declaration->initializer.get())) {
+        auto* arrayStorage = llvm::dyn_cast<llvm::AllocaInst>(initialValue.value);
+        if (!arrayStorage) {
+            throw std::runtime_error("array definition did not produce stack storage");
+        }
+        auto* arrayType = llvm::dyn_cast<llvm::ArrayType>(arrayStorage->getAllocatedType());
+        if (!arrayType) {
+            throw std::runtime_error(
+                "array definition did not produce an LLVM array type"
+            );
+        }
+        arrayVariables.emplace(declaration->name, arrayType);
+        arrayElementKinds.emplace(declaration->name, initialValue.containedKind);
+    } else if (initialValue.kind == ValueKind::Ptr) {
+        pointerTargetKinds.emplace(declaration->name, initialValue.containedKind);
+    }
+    return nullptr;
 }
 
 llvm::Value* rabil::detail::CodeGenerator::generateCompound(
@@ -184,7 +193,8 @@ llvm::Value* rabil::detail::CodeGenerator::generateCompound(
         );
     }
 
-    llvm::Value* rhs = generateExpression(rhsExpression);
+    TypedValue typedRhs = generateExpression(rhsExpression);
+    llvm::Value* rhs = typedRhs.value;
 
     llvm::AllocaInst* slot = locationOfVarNameInHash->second;
     if (rhs->getType() != slot->getAllocatedType()) {
@@ -238,43 +248,61 @@ llvm::Value* rabil::detail::CodeGenerator::generateScalarVariableReassignment(co
         );
     }
 
-    llvm::Value* newValue =
-        generateExpression(*reassignment->newValue);
+    TypedValue typedNewValue = generateExpression(*reassignment->newValue);
+    llvm::Value* newValue = typedNewValue.value;
     llvm::AllocaInst* slot = locationOfVarNameInHash->second;
-    if (newValue->getType() != slot->getAllocatedType()) {
+    const auto oldKind = variableTypes.find(reassignment->name);
+    if (newValue->getType() != slot->getAllocatedType() ||
+        oldKind == variableTypes.end() || oldKind->second != typedNewValue.kind) {
         throw std::runtime_error(
             "cannot assign a value of a different type to variable '" +
             reassignment->name + "'"
         );
     }
-    builder.CreateStore(newValue, slot);
 
-    // Save a source variable's array type before erasing the destination
-    // entry. This also handles self-assignment such as `items = items`.
+    // If this is an array reassignment, capture the right side's array type
+    // before clearing old metadata. That also keeps self-assignment valid.
     llvm::ArrayType* assignedArrayType = nullptr;
-    if (const auto* sourceVariable =
-            dynamic_cast<const VariableExpression*>(
-                reassignment->newValue.get())) {
-        const auto sourceArray = arrayVariables.find(sourceVariable->name);
-        if (sourceArray != arrayVariables.end()) {
-            assignedArrayType = sourceArray->second;
+    ValueKind assignedElementKind = typedNewValue.containedKind;
+    if (typedNewValue.kind == ValueKind::Array) {
+        if (auto* arrayStorage = llvm::dyn_cast<llvm::AllocaInst>(newValue)) {
+            assignedArrayType = llvm::dyn_cast<llvm::ArrayType>(
+                arrayStorage->getAllocatedType()
+            );
+        } else if (const auto* source = dynamic_cast<const VariableExpression*>(
+                       reassignment->newValue.get())) {
+            const auto sourceType = arrayVariables.find(source->name);
+            const auto sourceElement = arrayElementKinds.find(source->name);
+            if (sourceType != arrayVariables.end() &&
+                sourceElement != arrayElementKinds.end()) {
+                assignedArrayType = sourceType->second;
+                assignedElementKind = sourceElement->second;
+            }
+        }
+        const auto oldArrayType = arrayVariables.find(reassignment->name);
+        if (oldArrayType != arrayVariables.end() && assignedArrayType &&
+            oldArrayType->second != assignedArrayType) {
+            throw std::runtime_error(
+                "cannot assign an array with a different type to variable '" +
+                reassignment->name + "'"
+            );
         }
     }
 
-    // Keep array type information in step with reassignment. If the
-    // right side is a different kind of value, this name is no longer
-    // known to refer to an array for printing purposes.
+    builder.CreateStore(newValue, slot);
+    variableTypes[reassignment->name] = typedNewValue.kind;
+
+    // The variable's contained type details follow the assigned value.
     arrayVariables.erase(reassignment->name);
-    if (dynamic_cast<const ArrayDec*>(reassignment->newValue.get())) {
-        auto* arrayStorage = llvm::dyn_cast<llvm::AllocaInst>(newValue);
-        if (arrayStorage) {
-            if (auto* arrayType = llvm::dyn_cast<llvm::ArrayType>(
-                    arrayStorage->getAllocatedType())) {
-                arrayVariables.emplace(reassignment->name, arrayType);
-            }
-        }
-    } else if (assignedArrayType) {
+    arrayElementKinds.erase(reassignment->name);
+    pointerTargetKinds.erase(reassignment->name);
+    if (typedNewValue.kind == ValueKind::Array && assignedArrayType) {
         arrayVariables.emplace(reassignment->name, assignedArrayType);
+        arrayElementKinds.emplace(reassignment->name, assignedElementKind);
+    } else if (typedNewValue.kind == ValueKind::Ptr) {
+        pointerTargetKinds.emplace(
+            reassignment->name, typedNewValue.containedKind
+        );
     }
     return nullptr;
 }
@@ -300,17 +328,22 @@ llvm::Value* rabil::detail::CodeGenerator::generateIndexedVariableReassignment(c
         varType = "array";
     }
 
-    llvm::Value* newValue =
+    TypedValue typedNewValue =
         generateExpression(*(definition->newValue));
+    llvm::Value* newValue = typedNewValue.value;
 
-    llvm::Value* index =
+    TypedValue typedIndex =
         generateExpression(*(definition->index));
+    llvm::Value* index = typedIndex.value;
 
     if (varType == "array") {
         llvm::AllocaInst* slot = locationOfVarNameInHash->second; // second is a ptr to the array
         llvm::ArrayType* arrayType = arrayVariables.at(definition->name);
+        const auto expectedElementKind = arrayElementKinds.find(definition->name);
 
-        if (newValue->getType() != arrayType->getElementType()) {
+        if (newValue->getType() != arrayType->getElementType() ||
+            expectedElementKind == arrayElementKinds.end() ||
+            typedNewValue.kind != expectedElementKind->second) {
             throw std::runtime_error(
                 "cannot assign a value of a different type than the type of the array named '" +
                 definition->name + "'"
@@ -334,6 +367,7 @@ llvm::Value* rabil::detail::CodeGenerator::generateIndexedVariableReassignment(c
 
         // Write the new value into that element.
         builder.CreateStore(newValue, elementPointer);
+        arrayElementKinds[definition->name] = typedNewValue.kind;
 
     }
     /*
@@ -367,5 +401,3 @@ llvm::Value* rabil::detail::CodeGenerator::generateIndexedVariableReassignment(c
 
     return nullptr;
 }
-
-

@@ -30,6 +30,8 @@ private:
     std::unique_ptr<Expression> parseUnary();
     std::unique_ptr<Expression> parseMultiplication();
     std::unique_ptr<Expression> parseAddition();
+    std::unique_ptr<Expression> parseIndexedVariableExpression(std::string varName);
+    std::unique_ptr<Expression> parseDerefExpression();
 
     // Statement parsing
     std::unique_ptr<Statement> parseStatement();

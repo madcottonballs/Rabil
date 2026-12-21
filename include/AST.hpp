@@ -155,8 +155,14 @@ public:
         : numOfElements(std::move(numOfElements)), type(std::move(type)) {}
 };
 
+class PtrLiteral : public Expression {
+public:
+    void* value;
+    TokenType typePointingTo;
 
-
+    explicit PtrLiteral(void* value, TokenType typePointingTo)
+        : value(std::move(value)), typePointingTo(std::move(typePointingTo)) {}
+};
 
 // ============================================================
 // VARIABLE EXPRESSIONS
@@ -175,6 +181,17 @@ public:
     explicit VariableExpression(std::string name)
         : name(std::move(name)) {}
 };
+
+class IndexedVariableExpression : public Expression {
+public:
+    std::string name;
+    std::unique_ptr<Expression> index;
+
+    explicit IndexedVariableExpression(std::string name, std::unique_ptr<Expression> index)
+        : name(std::move(name)),
+        index(std::move(index)) {}
+};
+
 
 
 // ============================================================
@@ -426,17 +443,6 @@ public:
          Elsebody(std::move(Elsebody)) {}
 };
 
-class FunctionCallExpression : public Expression {
-public:
-    std::string functionName;
-    std::vector<std::unique_ptr<Expression>> arguments;
-
-    FunctionCallExpression(
-        std::string functionName,
-        std::vector<std::unique_ptr<Expression>> arguments
-    ) : functionName(std::move(functionName)),
-        arguments(std::move(arguments)) {}
-};
 
 class WhileStatement : public Statement {
 public:
@@ -489,8 +495,6 @@ public:
         times(std::move(times)) {}
 };
 
-
-
 // ============================================================
 // EXPRESSION NODES
 // ============================================================
@@ -502,6 +506,14 @@ public:
 
     explicit PrintExpression(std::unique_ptr<Expression> expression)
         : expression(std::move(expression)) {}
+};
+
+class DerefExpression : public Expression {
+public:
+    std::string varName;
+
+    explicit DerefExpression(std::string varName)
+        : varName(std::move(varName)) {}
 };
 
 class TypeOfExpression : public Expression { // the TypeOfExpression class inherits from Expression class
@@ -527,6 +539,17 @@ public:
     InputExpression() = default;
 };
 
+class FunctionCallExpression : public Expression {
+public:
+    std::string functionName;
+    std::vector<std::unique_ptr<Expression>> arguments;
+
+    FunctionCallExpression(
+        std::string functionName,
+        std::vector<std::unique_ptr<Expression>> arguments
+    ) : functionName(std::move(functionName)),
+        arguments(std::move(arguments)) {}
+};
 
 
 // Represents an expression used as a statement.
