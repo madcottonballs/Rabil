@@ -3,6 +3,7 @@ source_filename = "rabil"
 target triple = "x86_64-pc-windows-msvc"
 
 @format = private unnamed_addr constant [4 x i8] c"%s\0A\00", align 1
+@format.1 = private unnamed_addr constant [6 x i8] c"%hhd\0A\00", align 1
 
 define i32 @main() {
 entry:
@@ -27,6 +28,10 @@ entry:
   store i8 106, ptr %byte.ptr, align 1
   %example6 = load ptr, ptr %example, align 8
   %printresult = call i32 (ptr, ...) @printf(ptr @format, ptr %example6)
+  %array.ptr = load ptr, ptr %example, align 8
+  %char.ptr = getelementptr inbounds i8, ptr %array.ptr, i32 0
+  %element = load i8, ptr %char.ptr, align 1
+  %printresult7 = call i32 (ptr, ...) @printf(ptr @format.1, i8 %element)
   ret i32 0
 }
 

@@ -26,3 +26,4 @@ print(foo[1]); // undefined
 let example = "hello";
 example[0] = 'j';
 print(example);
+print(example[0]);

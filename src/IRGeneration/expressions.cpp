@@ -292,7 +292,25 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
                     return TypedValue(element, ValueKind::I8); // element is of 1 byte width because we are extracting exactly one byte
                     break;}
                 case ValueKind::String: {
-                    throw std::runtime_error("String indexing is not supported yet. Check expressions.cpp.");
+                    // The variable slot contains the pointer to the array.
+                    // a string var stores the ptr to the first char as it's value. Here we load that ptr as arrayPointer
+                    llvm::Value* arrayPointer = builder.CreateLoad(
+                        slotIt->second->getAllocatedType(), // i8 types
+                        slotIt->second, // alloca inst of the var
+                        "array.ptr"
+                    );
+
+                    index = generateExpression(*(indexedVariable->index));
+
+                    llvm::Value* elementPointer = builder.CreateInBoundsGEP(
+                        builder.getInt8Ty(),  // each element is one i8 (char)
+                        arrayPointer,          // pointer to the first character
+                        index,                // index into the characters
+                        "char.ptr"
+                    );
+
+                    element = builder.CreateLoad(builder.getInt8Ty(), elementPointer, "element"); // actually load the element from the element ptr
+                    return TypedValue(element, ValueKind::Char);
                     break;}
                 default: {
                     break;}
@@ -790,7 +808,9 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generatePrint(const Expr
                 item.value, trueText, falseText, "booltext"
             );
             formatText = std::string("%s") + newline;
-        } else if (item.kind == ValueKind::I8 || item.kind == ValueKind::Char) {
+        } else if (item.kind == ValueKind::Char) {
+            formatText = std::string("%c") + newline;
+        } else if (item.kind == ValueKind::I8) {
             formatText = std::string("%hhd") + newline;
         } else if (item.kind == ValueKind::I16) {
             formatText = std::string("%hd") + newline;
