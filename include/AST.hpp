@@ -519,6 +519,15 @@ public:
         : expression(std::move(expression)) {}
 };
 
+class LengthExpression : public Expression {
+public:
+    std::unique_ptr<Expression> expression;
+
+    explicit LengthExpression(std::unique_ptr<Expression> expression)
+        : expression(std::move(expression)) {}
+};
+
+
 class CATSExpression : public Expression {
 public:
     std::unique_ptr<Expression> expression;

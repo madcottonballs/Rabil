@@ -132,6 +132,8 @@ statements:
         Char array must be null terminated. The pointer must point to the first character in the array.
         Throws an error if the input is not a character array.
         Could be used to, for example, convert concatenated strings to a string.
+        This is primarily used for getting the compiler to recognize strings built char by char in memory as strings. For example, if you have a function that returns a pointer to a character array, you can use this function to get the compiler to recognize it as a string.
+        This function generates no llvm IR code. It is purely a compiler function that is used to get the compiler to recognize a character array as a string.
 operators:
     |value| == |value|
         Checks if the values have the same value and same type.
@@ -174,6 +176,7 @@ operators:
     |numeric value| -> |typeRef|;
         Converts the numeric value to the type specified by the typeRef.
         Throws an error if the conversion is not possible.
+        Chars are considered numeric values (i8). For example, 'a' -> i32 would convert the character 'a' to its ASCII value of 97.
 
         If the source numeric value is a smaller bit width than the destination type, the value is sign-extended to fit the destination type. For example. i8 -> i16 loses no data.
         If the source numeric value is a larger bit width than the destination type, the value is truncated to fit the destination type. For example i16 -> i8 loses data if the value is larger than 127 or smaller than -128.
@@ -210,6 +213,13 @@ arrays:
     let |name| = [|typeRef| x |integer size|];
         Creates an array of the type specified by the typeRef and with the size specified by the integer.
         All data in the array is uninitialized.
+
+Types (case-sensitive):
+    i8, i16, i32, i64
+    bool
+    char
+    string
+    ptr
 
 comments:
     //: Opens a single-line comment that terminates at the newline

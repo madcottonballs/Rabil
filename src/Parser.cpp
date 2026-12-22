@@ -146,6 +146,10 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
         return parseCATSExpression();
     }
 
+    if (match(TokenType::Length)) {
+        return parseLengthExpression();
+    }
+
     if (match(TokenType::LeftParen)) {
         auto expression = parseAddition();
 
@@ -274,6 +278,24 @@ std::unique_ptr<Expression> Parser::parseCATSExpression() {
         std::move(expression)
     );
 }
+
+std::unique_ptr<Expression> Parser::parseLengthExpression() { // length ( expression )
+
+    if (!match(TokenType::LeftParen)) {
+        reportParserError("Expected '(' after 'Length' expression.");
+    }
+
+    auto expression = parseAddition(); // Parse the expression to be printed.
+
+    if (!match(TokenType::RightParen)) {
+        reportParserError("Expected ')' after Length expression.");
+    }
+
+    return std::make_unique<LengthExpression>(
+        std::move(expression)
+    );
+}
+
 
 
 std::unique_ptr<Expression> Parser::parseTypeOfExpression() {

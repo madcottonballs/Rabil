@@ -27,7 +27,6 @@ let example = "hello";
 example[0] = 'j';
 print(example);     // jello
 print(example[0]);  // j
-//print(typeOf(&(example)));
 
 let foo = malloc(3);
 foo[0] = 'h';

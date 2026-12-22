@@ -170,6 +170,12 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
             return generateCATS(*(cats->expression));
         }
 
+        if (const auto* length =
+                dynamic_cast<const LengthExpression*>(&expression)) {
+            return generateLength(*(length->expression));
+        }
+
+
         if (const auto* deref =
                 dynamic_cast<const DerefExpression*>(&expression)) {
             return generateDeref(*deref);
@@ -344,6 +350,73 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
         throw std::runtime_error("unsupported expression in LLVM IR generator");
     }
 
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateLength(const Expression& expression) {
+    TypedValue source = generateExpression(expression);
+/*
+    if (source.kind == ValueKind::String) {
+        // we need to generate IR that loops over a null terminated char array
+        // to do this, we will use GEP and increment an index each iteration
+        // ======================= TARGET GENERATED IR 
+        /*
+        Entry:
+            Nop
+            Nop
+            br label %whileConditional
+        whileConditional:
+            %res1 = icmp slt i32 %i, 10 ; slt = signed less than
+            br i1 %res1, label %whileBody, label %mergeLoop
+        whileBody:
+            Nop
+            Nop
+            br label %whileConditional
+        mergeLoop:
+            Nop
+            nop
+        
+           llvm::Function* currentFunction = builder.GetInsertBlock()->getParent();
+
+            llvm::BasicBlock* condBlock = llvm::BasicBlock::Create(context, "whileConditional", currentFunction);
+            llvm::BasicBlock* bodyBlock = llvm::BasicBlock::Create(context, "whileBody", currentFunction);
+            llvm::BasicBlock* mergeBlock = llvm::BasicBlock::Create(context, "whileMerge", currentFunction);
+
+            llvm::Value* index = 
+            builder.CreateBr(condBlock); // jump to the conditional block
+
+        // build cond block
+            builder.SetInsertPoint(condBlock);
+            // we need to load the char value of the string using GEP 
+            // to do that, we first need the address of the element
+            llvm::Value* elementAddress = builder.CreateInBoundsGEP(
+                getInt8Ty(),       // type of the pointed-to element
+                source.value,       // pointer to the start
+                ,             // offset/index
+                "element.ptr"      // name for the generated instruction
+            );
+            // then we need to load the value at the element address
+            builder.CreateLoad()
+            // then we need to compare the element value with 0 (null terminator)
+            llvm::Value* conditional = ;
+            // if element value is NOT 0 (NE) then we jump to the body block because we are still in the char, else it is 0 meaning we found the null terminator
+            builder.CreateCondBr(conditional, bodyBlock, mergeBlock); // if conditional, jump to then block, else jump to merge block
+            
+        // build body block
+            builder.SetInsertPoint(bodyBlock);
+            for (const auto& statement : definition->body) {
+                if (currentBlockIsTerminated()) {
+                    break;
+                }
+                generateStatement(*statement, mergeBlock, condBlock);
+            }
+            builder.CreateBr(condBlock);
+
+            builder.SetInsertPoint(mergeBlock);
+
+    }
+*/
+
+    return TypedValue(source); // placeholder
+}
+
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateCATS(const Expression& expression) {
     TypedValue source = generateExpression(expression);
 
@@ -417,7 +490,7 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateDeref(const Dere
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateArrowExpression(const ArrowExpression& definition) {
     llvm::Value* lhs = generateExpression(*(definition.expression));
-    llvm::Value* converted;
+    llvm::Value* converted = nullptr;
 
     if (lhs->getType()->isIntegerTy()) { // handles the conversions if the lhs is an int
         if (definition.destType == "i8") { // int -> i8
@@ -453,6 +526,13 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateArrowExpression(
         } else if (definition.destType == "bool") { // int -> bool
             // because there is no direct conversion natively, it essentially runs "lhs != 0"
             converted = builder.CreateICmpNE(lhs, llvm::ConstantInt::get(lhs->getType(), 0));
+        } else if (definition.destType == "char") { // int -> char
+            converted = builder.CreateIntCast(
+            lhs,              // integer value to convert
+            builder.getInt8Ty(), // destination type
+            true,               // signed conversion
+            "casttmp"            // optional name for the generated instruction
+            );
         }
     } else if (lhs->getType()->isFloatingPointTy()) { // handles the conversions if the lhs is a float
         if (definition.destType == "i8") { // float -> i8
@@ -483,6 +563,10 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateArrowExpression(
         } else if (definition.destType == "bool") { // bool -> bool
             converted = lhs;
         }
+    }
+
+    if (converted == nullptr) {
+        throw std::runtime_error("Type casting unsuccesful");
     }
 
     return TypedValue(converted, getValueKind(definition.destType));

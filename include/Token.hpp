@@ -36,6 +36,7 @@ enum class TokenType {
     Break,
     Next,
     CATS,
+    Length,
 
     // Keywords/Operators
     And,

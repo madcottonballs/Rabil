@@ -41,6 +41,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokens.emplace_back(TokenType::CATS, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "CATS") {
         tokens.emplace_back(TokenType::CATS, tokenBeingBuilt);
+    } else if (tokenBeingBuilt == "length") {
+        tokens.emplace_back(TokenType::Length, tokenBeingBuilt);
 //========================================= Operators =========================================
     } else if (tokenBeingBuilt == "->") {
         tokens.emplace_back(TokenType::Arrow, tokenBeingBuilt);

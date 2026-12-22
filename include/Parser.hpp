@@ -34,6 +34,7 @@ private:
     std::unique_ptr<Expression> parseDerefExpression();
     std::unique_ptr<Expression> parseMallocExpression();
     std::unique_ptr<Expression> parseCATSExpression();
+    std::unique_ptr<Expression> parseLengthExpression();
 
     // Statement parsing
     std::unique_ptr<Statement> parseStatement();
