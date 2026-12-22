@@ -99,6 +99,27 @@ statements:
     next;
         Jump to the start of the loop. Can only be used in a loop.
         If the loop performs some action before running the body (such as a iterative loop incrementing an index), that action will still happen again before the body is run.
+        Example:
+        loop i {
+            if i == 3 {
+                next;
+            }
+            print(i);
+            if i >= 10 {
+                break;
+            }
+        }
+        output:
+        0
+        1
+        2
+        4
+        5
+        6
+        7
+        8
+        9
+        10
     break;
         Breaks from a loop. Can only be used in a loop.
     deref(|identifier|);
@@ -167,6 +188,10 @@ operators:
 arrays:
     |array variable|[|index|]
         Returns the value at the index specified in the array.
+        Throws an error if the type of the index is not an integer.
+    |array variable|[|index|] = |new value|;
+        Sets the element at the index specified in the array.
+        The new value for the element must match the type of the elements in the array.
         Throws an error if the type of the index is not an integer.
     let |name| = [|typeRef| x |integer size|];
         Creates an array of the type specified by the typeRef and with the size specified by the integer.

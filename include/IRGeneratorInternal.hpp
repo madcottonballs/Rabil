@@ -108,7 +108,7 @@ private:
     llvm::Function* declareFunction(const FunctionDecStatement& definition);
     void generateFunctionBody(const FunctionDecStatement& definition);
     llvm::Value* generateStatement(const Statement& statement, llvm::BasicBlock* breakJump = nullptr, llvm::BasicBlock* nextJump = nullptr);
-    llvm::Value* generateScalarVariableReassignment(const VariableReassignment* reassignment);
+    llvm::Value* generateVariableReassignment(const VariableReassignment* reassignment);
     llvm::Value* generateIndexedVariableReassignment(const IndexedVariableReassignment* definition);
     llvm::Value* generateIf(const IfStatement* definition, llvm::BasicBlock* breakJump, llvm::BasicBlock* nextJump);
     llvm::Value* generateIfElse(const IfElseStatement* definition, llvm::BasicBlock* breakJump, llvm::BasicBlock* nextJump);

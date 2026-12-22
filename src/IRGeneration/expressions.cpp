@@ -110,12 +110,48 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
 
         if (const auto* string =
                 dynamic_cast<const StringLiteral*>(&expression)) {
-            // A string is stored once as a global byte array in the Module.
-            // Return a pointer to its first character so other IR can use it.
-            return TypedValue(
-                createStringPointer(string->value, "string"),
-                ValueKind::String
+            // For strings to be mutable, we have to allocate an array of chars with a null terminating byte.
+            // The llvm::Value* in the TypedValue class will be a ptr to the first char in the string
+            // std::string string->value
+            llvm::Value* pointer;
+            llvm::Type* elementType = builder.getInt8Ty(); // llvm char's are stored as i8
+            int lengthOfString = string->value.length() + 1; // length of the string + 1 (for the null terminator)
+
+            llvm::ArrayType* llvmArrayBundle = llvm::ArrayType::get(elementType, lengthOfString);
+
+            llvm::AllocaInst* storage = builder.CreateAlloca(llvmArrayBundle, nullptr, "string.storage");
+
+            // Load the pointer to the actual obj.
+            llvm::Value* objPointer = builder.CreateInBoundsGEP(
+                llvmArrayBundle,
+                storage,
+                {builder.getInt32(0), builder.getInt32(0)},
+                "string.ptr"
             );
+
+            int i = 0;
+            unsigned char character;
+            llvm::Value* bytePointer;
+            while (i < lengthOfString) {
+                bytePointer = builder.CreateInBoundsGEP(
+                    builder.getInt8Ty(), // divide the string into 1 byte char chunks
+                    objPointer,
+                    builder.getInt32(i),
+                    "string.char.ptr"
+                );
+                if (i == 0) {pointer = bytePointer;} // pointer to the string obj gets assigned the bytePointer of the first char
+
+                // Write the new value into that element.
+                if (i == (lengthOfString - 1)) {
+                    character = static_cast<unsigned char>('\0');
+                } else {
+                    character = static_cast<unsigned char>(string->value[i]);
+                }
+                builder.CreateStore(builder.getInt8(character), bytePointer);
+                i++;
+            }
+        
+            return TypedValue(pointer, ValueKind::String);
         }
 
         // ================================== Keywords in an expression ==================================

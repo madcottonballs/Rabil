@@ -13,7 +13,7 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
     // variable reassignment
     if (const auto* reassignment =
             dynamic_cast<const VariableReassignment*>(&statement)) { // reassignment is an instance of the VariableReassignment class
-        return generateScalarVariableReassignment(reassignment);
+        return generateVariableReassignment(reassignment);
     }
 
     if (const auto* indexedReassignment =
@@ -251,37 +251,56 @@ llvm::Value* rabil::detail::CodeGenerator::generateCompound(
     return combined;
 }
 
-llvm::Value* rabil::detail::CodeGenerator::generateScalarVariableReassignment(const VariableReassignment* reassignment) {
-    auto locationOfVarNameInHash = variables.find(reassignment->name);
-    if (locationOfVarNameInHash == variables.end()) {
+llvm::Value* rabil::detail::CodeGenerator::generateVariableReassignment(const VariableReassignment* reassignment) {
+    // Find the stack slot that stores this variable. The map lookup gives us
+    // an iterator so we can check whether the name exists before using it.
+    auto variableEntry = variables.find(reassignment->name);
+    if (variableEntry == variables.end()) {
         throw std::runtime_error(
             "variable '" + reassignment->name + "' was attempted to be reassigned, but was not declared"
         );
     }
 
+    // Generate the right-hand side first. This returns both the LLVM value to
+    // store and its source-language ValueKind, which LLVM's type alone may not
+    // distinguish (for example, signed and unsigned integers can share a type).
     TypedValue typedNewValue = generateExpression(*reassignment->newValue);
+    // Keep the raw LLVM value separately because CreateStore needs an llvm::Value*.
     llvm::Value* newValue = typedNewValue.value;
-    llvm::AllocaInst* slot = locationOfVarNameInHash->second;
+    // The variable's alloca is its storage location; its allocated type is the
+    // LLVM type that every assignment to this variable must have.
+    llvm::AllocaInst* slot = variableEntry->second;
+    // Look up the source-language type recorded when this variable was declared.
     const auto oldKind = variableTypes.find(reassignment->name);
-    if (newValue->getType() != slot->getAllocatedType() ||
-        oldKind == variableTypes.end() || oldKind->second != typedNewValue.kind) {
+
+    // Reject a reassignment if either the LLVM representation or the Rabil
+    // ValueKind differs from the variable's declared type.
+    if (newValue->getType() != slot->getAllocatedType() || oldKind == variableTypes.end() || oldKind->second != typedNewValue.kind) {
         throw std::runtime_error(
             "cannot assign a value of a different type to variable '" +
             reassignment->name + "'"
         );
     }
 
-    // If this is an array reassignment, capture the right side's array type
-    // before clearing old metadata. That also keeps self-assignment valid.
+    // Arrays and pointers need extra metadata because their LLVM value type
+    // alone does not say what elements they contain or what a pointer targets.
+    // Save the right-hand side metadata before clearing the destination's old
+    // metadata below; this order also supports assigning an array to itself.
     llvm::ArrayType* assignedArrayType = nullptr;
+    // Start with the RHS's recorded element kind. If it is a named array, the
+    // source metadata lookup below can provide its exact element kind.
     ValueKind assignedElementKind = typedNewValue.containedKind;
     if (typedNewValue.kind == ValueKind::Array) {
+        // An array literal may be represented directly by an alloca. In that
+        // case, its allocated LLVM type tells us the concrete array type.
         if (auto* arrayStorage = llvm::dyn_cast<llvm::AllocaInst>(newValue)) {
             assignedArrayType = llvm::dyn_cast<llvm::ArrayType>(
                 arrayStorage->getAllocatedType()
             );
         } else if (const auto* source = dynamic_cast<const VariableExpression*>(
                        reassignment->newValue.get())) {
+            // For a named array RHS, copy the type and element-kind metadata
+            // previously associated with the source variable.
             const auto sourceType = arrayVariables.find(source->name);
             const auto sourceElement = arrayElementKinds.find(source->name);
             if (sourceType != arrayVariables.end() &&
@@ -290,6 +309,8 @@ llvm::Value* rabil::detail::CodeGenerator::generateScalarVariableReassignment(co
                 assignedElementKind = sourceElement->second;
             }
         }
+        // If the destination already has array metadata, prevent it from being
+        // reassigned an array with a different shape or element LLVM type.
         const auto oldArrayType = arrayVariables.find(reassignment->name);
         if (oldArrayType != arrayVariables.end() && assignedArrayType &&
             oldArrayType->second != assignedArrayType) {
@@ -300,13 +321,19 @@ llvm::Value* rabil::detail::CodeGenerator::generateScalarVariableReassignment(co
         }
     }
 
+    // Store the generated RHS value into the destination variable's alloca.
     builder.CreateStore(newValue, slot);
+    // Keep the source-language kind map in sync with the successful assignment.
     variableTypes[reassignment->name] = typedNewValue.kind;
 
-    // The variable's contained type details follow the assigned value.
+    // Remove any stale array or pointer-target metadata from the old value.
+    // the old object the variable was referencing is replaced by the new obj in the metadata the compiler tracks
     arrayVariables.erase(reassignment->name);
     arrayElementKinds.erase(reassignment->name);
     pointerTargetKinds.erase(reassignment->name);
+
+    // Restore only the metadata needed by the new value: array type and
+    // element kind for arrays, or target kind for pointers.
     if (typedNewValue.kind == ValueKind::Array && assignedArrayType) {
         arrayVariables.emplace(reassignment->name, assignedArrayType);
         arrayElementKinds.emplace(reassignment->name, assignedElementKind);
@@ -315,11 +342,13 @@ llvm::Value* rabil::detail::CodeGenerator::generateScalarVariableReassignment(co
             reassignment->name, typedNewValue.containedKind
         );
     }
+
+    // Reassignment is a statement, so there is no expression value to return.
     return nullptr;
 }
 
 llvm::Value* rabil::detail::CodeGenerator::generateIndexedVariableReassignment(const IndexedVariableReassignment* definition) {
-/*
+/* values that can be accessed through definition->|var|
     std::string name;
     std::unique_ptr<Expression> newValue;
     std::unique_ptr<Expression> index;
@@ -331,84 +360,135 @@ llvm::Value* rabil::detail::CodeGenerator::generateIndexedVariableReassignment(c
         );
     }
 
-    std::string varType;  // An indexed reassignment could have the var being a string, array, or ptr. Currently ptr has no support.
+    ValueKind varType;  // An indexed reassignment could have the var being a string, array, or ptr.
     auto locationOfVarNameInArrayHash = arrayVariables.find(definition->name);
+    auto locationOfVarNameInPtrHash = pointerTargetKinds.find(definition->name);
     if (locationOfVarNameInArrayHash == arrayVariables.end()) {
-        varType = "string";
+        // varType must be either a String or Ptr if it's in this block
+        if (locationOfVarNameInPtrHash == pointerTargetKinds.end()) {
+            varType = ValueKind::String;
+        } else {
+            varType = ValueKind::Ptr;
+        }
     } else {
-        varType = "array";
+        varType = ValueKind::Array;
     }
 
-    TypedValue typedNewValue =
-        generateExpression(*(definition->newValue));
+    TypedValue typedNewValue = generateExpression(*(definition->newValue));
     llvm::Value* newValue = typedNewValue.value;
 
-    TypedValue typedIndex =
-        generateExpression(*(definition->index));
+    TypedValue typedIndex = generateExpression(*(definition->index));
     llvm::Value* index = typedIndex.value;
 
-    if (varType == "array") {
-        llvm::AllocaInst* slot = locationOfVarNameInHash->second; // second is a ptr to the array
-        llvm::ArrayType* arrayType = arrayVariables.at(definition->name);
-        const auto expectedElementKind = arrayElementKinds.find(definition->name);
+    switch (varType) {
+        case ValueKind::Array: {
+            llvm::AllocaInst* slot = locationOfVarNameInHash->second; // second is a ptr to the array
+            llvm::ArrayType* arrayType = arrayVariables.at(definition->name);
+            const auto expectedElementKind = arrayElementKinds.find(definition->name);
 
-        if (newValue->getType() != arrayType->getElementType() ||
-            expectedElementKind == arrayElementKinds.end() ||
-            typedNewValue.kind != expectedElementKind->second) {
-            throw std::runtime_error(
-                "cannot assign a value of a different type than the type of the array named '" +
-                definition->name + "'"
-            );
-        }
-
-        // Load the pointer to the actual array.
-        llvm::Value* arrayPointer = builder.CreateLoad(
-            slot->getAllocatedType(),
-            slot,
-            "array.ptr"
-        );
-
-        // Calculate the address of array[index].
-        llvm::Value* elementPointer = builder.CreateInBoundsGEP(
-            arrayType,
-            arrayPointer,
-            {builder.getInt32(0), index},
-            "element.ptr"
-        );
-
-        // Write the new value into that element.
-        builder.CreateStore(newValue, elementPointer);
-        arrayElementKinds[definition->name] = typedNewValue.kind;
-
-    }
-    /*
-
-    llvm::ArrayType* assignedArrayType = nullptr;
-    if (const auto* sourceVariable =
-            dynamic_cast<const VariableExpression*>(definition->newValue.get())) {  // checks whether the newValue is a variable
-        const auto sourceArray = arrayVariables.find(sourceVariable->name);
-        if (sourceArray != arrayVariables.end()) {
-            assignedArrayType = sourceArray->second;
-        }
-    }
-
-    // Keep array type information in step with reassignment. If the
-    // right side is a different kind of value, this name is no longer
-    // known to refer to an array for printing purposes.
-    
-    arrayVariables.erase(reassignment->name);
-    if (dynamic_cast<const ArrayDec*>(reassignment->newValue.get())) {
-        auto* arrayStorage = llvm::dyn_cast<llvm::AllocaInst>(newValue);
-        if (arrayStorage) {
-            if (auto* arrayType = llvm::dyn_cast<llvm::ArrayType>(
-                    arrayStorage->getAllocatedType())) {
-                arrayVariables.emplace(reassignment->name, arrayType);
+            if (newValue->getType() != arrayType->getElementType() ||
+                expectedElementKind == arrayElementKinds.end() ||
+                typedNewValue.kind != expectedElementKind->second) {
+                throw std::runtime_error(
+                    "cannot assign a value of a different type than the type of the array named '" +
+                    definition->name + "'"
+                );
             }
-        }
-    } else if (assignedArrayType) {
-        arrayVariables.emplace(reassignment->name, assignedArrayType);
-    }*/
 
+            // Load the pointer to the actual array.
+            llvm::Value* arrayPointer = builder.CreateLoad(
+                slot->getAllocatedType(),
+                slot,
+                "array.ptr"
+            );
+
+            // Calculate the address of array[index].
+            llvm::Value* elementPointer = builder.CreateInBoundsGEP(
+                arrayType,
+                arrayPointer,
+                {builder.getInt32(0), index},
+                "element.ptr"
+            );
+
+            // Write the new value into that element.
+            builder.CreateStore(newValue, elementPointer);
+            arrayElementKinds[definition->name] = typedNewValue.kind;
+            break;
+        }
+        case ValueKind::Ptr: {
+            llvm::AllocaInst* slot = locationOfVarNameInHash->second; // second is a AllocaInst of the var in memory
+            //llvm::ArrayType* arrayType = arrayVariables.at(definition->name);
+            //const auto expectedElementKind = arrayElementKinds.find(definition->name);
+            /*
+            if (newValue->getType() != arrayType->getElementType() ||
+                expectedElementKind == arrayElementKinds.end() ||
+                typedNewValue.kind != expectedElementKind->second) {
+                throw std::runtime_error(
+                    "cannot assign a value of a different type than the type of the array named '" +
+                    definition->name + "'"
+                );
+            }
+            */
+
+            // Load the pointer to the actual obj.
+            llvm::Value* objPointer = builder.CreateLoad(
+                slot->getAllocatedType(),
+                slot,
+                "obj.ptr"
+            );
+
+            // Calculate the address of ptr[index].
+            llvm::Value* bytePointer = builder.CreateInBoundsGEP(
+                builder.getInt8Ty(), // 
+                objPointer,
+                index,
+                "byte.ptr"
+            );
+
+            // Write the new value into that element.
+            builder.CreateStore(newValue, bytePointer);
+            break;
+        }
+        case ValueKind::String: {
+            llvm::AllocaInst* slot = locationOfVarNameInHash->second; // second is a AllocaInst of the var in memory
+            //llvm::ArrayType* arrayType = arrayVariables.at(definition->name);
+            //const auto expectedElementKind = arrayElementKinds.find(definition->name);
+            /*
+            if (newValue->getType() != arrayType->getElementType() ||
+                expectedElementKind == arrayElementKinds.end() ||
+                typedNewValue.kind != expectedElementKind->second) {
+                throw std::runtime_error(
+                    "cannot assign a value of a different type than the type of the array named '" +
+                    definition->name + "'"
+                );
+            }
+            */
+
+            if (typedNewValue.kind != ValueKind::Char) // string indexed reassignment only accepts char's as a new value
+                throw std::runtime_error("In the indexed reassignment of a char in a string variable, the new object being assigned was not of type Char");
+
+            // Load the pointer to the actual obj.
+            llvm::Value* objPointer = builder.CreateLoad(
+                slot->getAllocatedType(),
+                slot,
+                "obj.ptr"
+            );
+
+            // Calculate the address of ptr[index].
+            llvm::Value* bytePointer = builder.CreateInBoundsGEP(
+                builder.getInt8Ty(), // divide the string into 1 byte char chunks
+                objPointer,
+                index,
+                "byte.ptr"
+            );
+
+            // Write the new value into that element.
+            builder.CreateStore(newValue, bytePointer);
+            break;
+        }
+        default:
+            {break;}
+    }
 
     return nullptr;
 }
