@@ -75,9 +75,11 @@ statements:
         Arguments must specify their type.
     |function name|(|value|);
         Calls a function.
-    input();
+    input(|integer bufferSize|);
         Pauses program execution and awaits typed input from the command line where the program is being ran.
-        Up to 256 characters can be stored.
+        Takes an integer as an argument which specifies the maximum number of characters that can be entered.
+        Note that that however large bufferSize is, a char array of bufferSize + 1 is allocated to store the null terminator.
+        bufferSize must be positive and fit within an i32.
     if |Bool| { |thenBlock| } else { |elseBlock| }
         If the Bool is true, execute the thenBlock. If not, execute the elseBlock.
         If-Else blocks cannot be chained. There is no "else if" statement. Use nested if-else statements instead.

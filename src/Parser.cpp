@@ -209,10 +209,13 @@ std::unique_ptr<Expression> Parser::parseInputExpression() {
     if (!match(TokenType::LeftParen)) {
         reportParserError("Expected '(' after 'input'.");
     }
+
+    auto expression = parseAddition();
+
     if (!match(TokenType::RightParen)) {
         reportParserError("Expected ')' after 'input'.");
     }
-    return std::make_unique<InputExpression>();
+    return std::make_unique<InputExpression>(std::move(expression));
 }
 
 std::unique_ptr<Expression> Parser::parsePrintExpression() {

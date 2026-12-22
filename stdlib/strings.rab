@@ -9,12 +9,32 @@ The conversion algorithm is:
 For example, -42 yields digits 2, then 4; adding the sign and reversing produces "-42".
 
 One detail to handle carefully: widen the signed i8 before taking its magnitude. Negating -128 in an i8 cannot represent 128, but it fits in i16.
-
-
-def concat(ptr str1, ptr str2) {
-
-}
 */
+
+// he\0 + llo\0
+// hello\0
+
+def concat(string str1, string str2) -> string {
+    let str1Length = strLength(str1);
+    let str2Length = strLength(str2);
+    let combinedLength = str1Length + str2Length;
+
+    let newString = malloc(combinedLength + 1); // allocate space for the new string plus one for the new null terminator
+    // copy data from the first string to the new string
+    loop i, str1Length times {
+        newString[i] = str1[i];
+    }
+    // copy data from the second string to the new string
+    loop i2, str2Length times {
+        newString[i2 + str1Length] = str2[i2];
+    }
+    newString[combinedLength] = (0 -> char);
+
+    let returnValue = CATS(newString);
+    return(returnValue);
+}
+
+
 def strLength(string definition) -> i32 {
     let i = 0;
     while definition[i] != (0 -> char) {
@@ -23,6 +43,7 @@ def strLength(string definition) -> i32 {
     return(i);
 }
 
+// Case sensitive string == string 
 def strComp(string str1, string str2) -> bool {
     // if the strings arent the same length, they aren't equal
     let lengthOfStr1 = strLength(str1);
@@ -37,11 +58,15 @@ def strComp(string str1, string str2) -> bool {
     return(true);
 }
 
+/*
 let userInput = "n"; // empty
 loop {
-    userInput = input();
+    userInput = input(256);
     if strComp(userInput, "cls") {
         break;
     }
     print(strComp(userInput, "hello"));
 }
+*/
+
+print(strComp(concat("he", "llo"), "hello"));

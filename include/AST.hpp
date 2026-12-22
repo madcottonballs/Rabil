@@ -573,7 +573,10 @@ public:
 
 class InputExpression : public Expression {
 public:
-    InputExpression() = default;
+    std::unique_ptr<Expression> expression;
+
+    explicit InputExpression(std::unique_ptr<Expression> expression)
+        : expression(std::move(expression)) {}
 };
 
 class FunctionCallExpression : public Expression {

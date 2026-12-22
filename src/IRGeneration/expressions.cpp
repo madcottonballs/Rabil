@@ -181,8 +181,9 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
             return generateDeref(*deref);
         }
 
-        if (dynamic_cast<const InputExpression*>(&expression)) {
-            return generateInputExpression();
+        if (const auto* input = 
+                dynamic_cast<const InputExpression*>(&expression)) {
+            return generateInputExpression(*input);
         }
 
         if (const auto* call =
@@ -987,7 +988,25 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generatePrint(const Expr
     );
 }
     
-rabil::detail::TypedValue rabil::detail::CodeGenerator::generateInputExpression() {
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateInputExpression(const InputExpression& definition) {
+    // Evaluate the requested capacity. Its LLVM value is only known at
+    // runtime, so keep it as an LLVM Value instead of trying to use it as a
+    // C++ integer or as the length of an ArrayType.
+    TypedValue requestedSize = generateExpression(*definition.expression);
+    if (!requestedSize->getType()->isIntegerTy()) {
+        throw std::runtime_error("input(...) buffer size must be an integer");
+    }
+
+    // fgets takes its size argument as a C int (i32). Convert the requested
+    // integer to that type so the same runtime value can be passed to fgets
+    // and used as the dynamic element count for CreateAlloca.
+    llvm::Value* bufferSize = builder.CreateIntCast(
+        requestedSize.value,
+        builder.getInt32Ty(),
+        true,
+        "input.capacity"
+    );
+
     llvm::Type* ptrTy = builder.getPtrTy();
 
     auto fgetsFn = module->getOrInsertFunction(
@@ -999,19 +1018,15 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateInputExpression(
         )
     );
 
-    constexpr unsigned capacity = 256;
-    llvm::ArrayType* bufferType =
-        llvm::ArrayType::get(builder.getInt8Ty(), capacity);
-
+    // CreateAlloca's second argument is an LLVM value containing the number
+    // of elements to allocate. Since bufferSize is generated at runtime, this
+    // allocates that many i8 bytes dynamically on the stack.
     llvm::Value* storage =
-        builder.CreateAlloca(bufferType, nullptr, "input.storage");
+        builder.CreateAlloca(builder.getInt8Ty(), bufferSize, "input.storage");
 
-    llvm::Value* buffer = builder.CreateInBoundsGEP(
-        bufferType,
-        storage,
-        {builder.getInt32(0), builder.getInt32(0)},
-        "input.buffer"
-    );
+    // A scalar-element alloca with a runtime count already points to its
+    // first element, so storage itself is the char buffer passed to C calls.
+    llvm::Value* buffer = storage;
     // If fgets sees EOF before reading anything, it leaves the buffer
     // untouched. Initialize it so the returned string is still empty.
     builder.CreateStore(builder.getInt8(0), buffer);
@@ -1031,7 +1046,7 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateInputExpression(
 
     builder.CreateCall(
         fgetsFn,
-        {buffer, builder.getInt32(capacity), stdinValue},
+        {buffer, bufferSize, stdinValue},
         "input.result"
     );
 

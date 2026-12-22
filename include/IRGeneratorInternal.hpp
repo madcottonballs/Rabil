@@ -99,7 +99,7 @@ private:
     TypedValue generateUnaryExpression(const UnaryExpression& unary);
     TypedValue generateBinaryExpression(const BinaryExpression& expression);
     TypedValue generatePrint(const Expression& expression);
-    TypedValue generateInputExpression();
+    TypedValue generateInputExpression(const InputExpression& definition);
     TypedValue generateTypeOf(const Expression& expression);
     TypedValue generateArrowExpression(const ArrowExpression& definition);
     TypedValue generateDeref(const DerefExpression& definition);
