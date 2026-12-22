@@ -35,6 +35,7 @@ enum class TokenType {
     Malloc,
     Break,
     Next,
+    CATS,
 
     // Keywords/Operators
     And,

@@ -142,6 +142,10 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
         return parseMallocExpression();
     }    
 
+    if (match(TokenType::CATS)) {
+        return parseCATSExpression();
+    }
+
     if (match(TokenType::LeftParen)) {
         auto expression = parseAddition();
 
@@ -251,6 +255,24 @@ std::unique_ptr<Expression> Parser::parseDerefExpression() {
     }
 
     return std::make_unique<DerefExpression>(std::move(var.value));
+}
+
+
+std::unique_ptr<Expression> Parser::parseCATSExpression() {
+
+    if (!match(TokenType::LeftParen)) {
+        reportParserError("Expected '(' after 'CATS'.");
+    }
+
+    auto expression = parseAddition(); // Parse the expression to be printed.
+
+    if (!match(TokenType::RightParen)) {
+        reportParserError("Expected ')' after CATS expression.");
+    }
+
+    return std::make_unique<CATSExpression>(
+        std::move(expression)
+    );
 }
 
 
@@ -662,6 +684,7 @@ std::unique_ptr<Statement> Parser::parsePrintStatement() { // correct syntax: pr
     );
 }
 
+
 // Parses: if statement;
 std::unique_ptr<Statement> Parser::parseIfStatement() { // correct syntax: if |Bool| {};
 
@@ -969,6 +992,7 @@ std::unique_ptr<Statement> Parser::parseBreakStatement() { // correct syntax: br
 
     return std::make_unique<BreakStatement>(); 
 }
+
 std::unique_ptr<Statement> Parser::parseNextStatement() { // correct syntax: next;
     advance(); // Consume 'next'.
     if (!(match(TokenType::Semicolon))) {

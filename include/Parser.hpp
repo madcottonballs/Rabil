@@ -33,6 +33,7 @@ private:
     std::unique_ptr<Expression> parseIndexedVariableExpression(std::string varName);
     std::unique_ptr<Expression> parseDerefExpression();
     std::unique_ptr<Expression> parseMallocExpression();
+    std::unique_ptr<Expression> parseCATSExpression();
 
     // Statement parsing
     std::unique_ptr<Statement> parseStatement();

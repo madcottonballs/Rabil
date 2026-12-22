@@ -165,11 +165,15 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
             return generateTypeOf(*typeof->expression);
         }
 
+        if (const auto* cats =
+                dynamic_cast<const CATSExpression*>(&expression)) {
+            return generateCATS(*(cats->expression));
+        }
+
         if (const auto* deref =
                 dynamic_cast<const DerefExpression*>(&expression)) {
             return generateDeref(*deref);
         }
-
 
         if (dynamic_cast<const InputExpression*>(&expression)) {
             return generateInputExpression();
@@ -340,6 +344,15 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
         throw std::runtime_error("unsupported expression in LLVM IR generator");
     }
 
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateCATS(const Expression& expression) {
+    TypedValue source = generateExpression(expression);
+
+    if (source.kind != ValueKind::Ptr) {
+        throw std::runtime_error("CATS takes a ptr to the first character of a char array, instead found non-ptr. If you intended to pass a ptr to the first char of the array, write \"CATS(array var name)\"");
+    }
+    return TypedValue(source.value, ValueKind::String);
+}
+
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateMalloc(const MallocExpression& definition) {
     TypedValue parameter = generateExpression(*definition.expression);
 
@@ -367,7 +380,6 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateMalloc(const Mal
 
     return TypedValue(irValueStorage, ValueKind::Ptr, ValueKind::Void);
 }
-
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateDeref(const DerefExpression& definition) {
     auto it = variables.find(definition.varName);

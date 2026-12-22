@@ -37,6 +37,10 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokens.emplace_back(TokenType::Deref, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "malloc") {
         tokens.emplace_back(TokenType::Malloc, tokenBeingBuilt);
+    } else if (tokenBeingBuilt == "charArrayToString") {
+        tokens.emplace_back(TokenType::CATS, tokenBeingBuilt);
+    } else if (tokenBeingBuilt == "CATS") {
+        tokens.emplace_back(TokenType::CATS, tokenBeingBuilt);
 //========================================= Operators =========================================
     } else if (tokenBeingBuilt == "->") {
         tokens.emplace_back(TokenType::Arrow, tokenBeingBuilt);
@@ -81,7 +85,7 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
     } else if (tokenBeingBuilt == "break") {
         tokens.emplace_back(TokenType::Break, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "next") {
-        tokens.emplace_back(TokenType::Next, tokenBeingBuilt);
+        tokens.emplace_back(TokenType::Next, tokenBeingBuilt);        
 //========================================= Type ref's =========================================
     } else if ( // type ref --- UPDATE WHEN NEW TYPES ARE INTRODUCED
         tokenBeingBuilt == "i8" ||

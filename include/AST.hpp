@@ -519,6 +519,15 @@ public:
         : expression(std::move(expression)) {}
 };
 
+class CATSExpression : public Expression {
+public:
+    std::unique_ptr<Expression> expression;
+
+    explicit CATSExpression(std::unique_ptr<Expression> expression)
+        : expression(std::move(expression)) {}
+};
+
+
 class MallocExpression : public Expression {
 public:
     std::unique_ptr<Expression> expression;

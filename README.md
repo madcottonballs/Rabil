@@ -125,6 +125,13 @@ statements:
     deref(|identifier|);
         Dereferences a pointer variable and returns the value it points to.
         Cannot dereference an expression. Only variables can be dereferenced.
+    charArrayToString(|ptr to first char in char array|);
+        This function can also be called CATS() for short, and is referred to as such in the codebase as well as error messages.
+        Importantly, this does not require the ptr to be pointing to a Rabil array containing char type. It can also be a void ptr which points to a memory block containing a null-terminated continuous sequence of characters.
+        Converts a character array to a string.
+        Char array must be null terminated. The pointer must point to the first character in the array.
+        Throws an error if the input is not a character array.
+        Could be used to, for example, convert concatenated strings to a string.
 operators:
     |value| == |value|
         Checks if the values have the same value and same type.
@@ -189,10 +196,17 @@ arrays:
     |array variable|[|index|]
         Returns the value at the index specified in the array.
         Throws an error if the type of the index is not an integer.
+        This also works for strings, which are treated as arrays of characters.
     |array variable|[|index|] = |new value|;
         Sets the element at the index specified in the array.
         The new value for the element must match the type of the elements in the array.
         Throws an error if the type of the index is not an integer.
+        This also works for strings, which are treated as arrays of characters.
+        Example:
+            let example = "hello";
+            example[0] = 'j';
+            print(example);     // jello
+            print(example[0]);  // j
     let |name| = [|typeRef| x |integer size|];
         Creates an array of the type specified by the typeRef and with the size specified by the integer.
         All data in the array is uninitialized.
