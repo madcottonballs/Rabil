@@ -105,7 +105,8 @@ private:
     TypedValue generateDeref(const DerefExpression& definition);
     TypedValue generateMalloc(const MallocExpression& definition);
     TypedValue generateCATS(const Expression& expression);    
-    TypedValue generateLength(const Expression& expression);    
+    TypedValue generateLength(const Expression& expression); 
+    TypedValue generateIndexedVarExpression(const IndexedVariableExpression& indexedVariable);       
     
     llvm::Function* declareFunction(const FunctionDecStatement& definition);
     void generateFunctionBody(const FunctionDecStatement& definition);

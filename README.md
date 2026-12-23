@@ -14,6 +14,8 @@ Need to implement:
     **Support for indexed reassignment for strings** 
     **macro's**
     **file I/O**
+    **Add namespace keyword**
+    **Add support for enums**
 
 LLVM IR generation:
     Build with "cmake --build build --config Debug"
@@ -148,6 +150,10 @@ statements:
         Could be used to, for example, convert concatenated strings to a string.
         This is primarily used for getting the compiler to recognize strings built char by char in memory as strings. For example, if you have a function that returns a pointer to a character array, you can use this function to get the compiler to recognize it as a string.
         This function generates no llvm IR code. It is purely a compiler function that is used to get the compiler to recognize a character array as a string.
+    namespace |namespace name| { |block| }
+        Creates a namespace. All functions and variables defined in the block are part of the namespace.
+        To access a function or variable in a namespace, use the syntax: |namespace name|.|function or variable name|.
+        Namespaces can be nested. For example, namespace A { namespace B { def func() -> i32 {} } } can be accessed with A.B.func().
 operators:
     |value| == |value|
         Checks if the values have the same value and same type.

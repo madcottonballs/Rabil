@@ -235,97 +235,7 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
         // remember to eventually move this to a helper function
         if (const auto* indexedVariable =
                 dynamic_cast<const IndexedVariableExpression*>(&expression)) {
-            // Look up a variable that was recorded when its let declaration
-            // was generated. find() returns an iterator; end() means "not
-            // present". This catches typos/use-before-declaration early.
-            const auto slotIt = variables.find(indexedVariable->name);  
-            if (slotIt == variables.end()) {
-                throw std::runtime_error(
-                    "use of undeclared variable '" + indexedVariable->name + "'"
-                );
-            }
-            
-            ValueKind variableType = variableTypes[indexedVariable->name];
-            llvm::Value* index;
-            llvm::Value* element;
-            switch (variableType) {
-                case ValueKind::Array: {
-                    auto typeIt = arrayVariables.find(indexedVariable->name);
-                    if (typeIt == arrayVariables.end()) {
-                        throw std::runtime_error("unknown array: " + indexedVariable->name);
-                    }
-                    
-                    llvm::ArrayType* arrayType = typeIt->second;
-
-                    // The variable slot contains the pointer to the array.
-                    llvm::Value* arrayPointer = builder.CreateLoad(
-                        slotIt->second->getAllocatedType(),
-                        slotIt->second,
-                        "array.ptr"
-                    );
-
-                    index = generateExpression(*(indexedVariable->index));
-
-                    // GEP indices: 0 selects the array object; index selects its element.
-                    llvm::Value* elementPointer = builder.CreateInBoundsGEP(
-                        arrayType,
-                        arrayPointer,
-                        {builder.getInt32(0), index},
-                        "element.ptr"
-                    );
-
-                    element = builder.CreateLoad(
-                        arrayType->getElementType(), elementPointer, "element"
-                    );
-                    return TypedValue(element, arrayElementKinds.at(indexedVariable->name));
-                    break;}
-                case ValueKind::Ptr: {
-                    // name of var: indexedVariable->name
-                    // Expression index: indexedVariable->index
-                    // llvm::Value* index: index
-                    // AllocaInst of var: slotIt->second
-
-                    // The variable slot contains the pointer to the block of memory.
-                    llvm::Value* pointerToMem = builder.CreateLoad(
-                        slotIt->second->getAllocatedType(),
-                        slotIt->second,
-                        "array.ptr"
-                    );
-
-                    index = generateExpression(*(indexedVariable->index));
-
-                    // GEP indices: 0 selects the memory object; index selects its element.
-                    llvm::Value* elementBytePointer = builder.CreateInBoundsGEP(builder.getInt8Ty(), pointerToMem, index, "element.ptr");
-
-                    element = builder.CreateLoad(
-                        builder.getInt8Ty(), elementBytePointer, "element"
-                    );
-                    return TypedValue(element, ValueKind::I8); // element is of 1 byte width because we are extracting exactly one byte
-                    break;}
-                case ValueKind::String: {
-                    // The variable slot contains the pointer to the array.
-                    // a string var stores the ptr to the first char as it's value. Here we load that ptr as arrayPointer
-                    llvm::Value* arrayPointer = builder.CreateLoad(
-                        slotIt->second->getAllocatedType(), // i8 types
-                        slotIt->second, // alloca inst of the var
-                        "array.ptr"
-                    );
-
-                    index = generateExpression(*(indexedVariable->index));
-
-                    llvm::Value* elementPointer = builder.CreateInBoundsGEP(
-                        builder.getInt8Ty(),  // each element is one i8 (char)
-                        arrayPointer,          // pointer to the first character
-                        index,                // index into the characters
-                        "char.ptr"
-                    );
-
-                    element = builder.CreateLoad(builder.getInt8Ty(), elementPointer, "element"); // actually load the element from the element ptr
-                    return TypedValue(element, ValueKind::Char);
-                    break;}
-                default: {
-                    break;}
-            }
+            return generateIndexedVarExpression(*indexedVariable);
         }
 
         // ================================== EXPRESSIONS WITH SUB-NODES ==================================
@@ -351,69 +261,110 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
         throw std::runtime_error("unsupported expression in LLVM IR generator");
     }
 
+
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateIndexedVarExpression(const IndexedVariableExpression& indexedVariable) {
+    // Look up a variable that was recorded when its let declaration
+    // was generated. find() returns an iterator; end() means "not
+    // present". This catches typos/use-before-declaration early.
+    const auto slotIt = variables.find(indexedVariable.name);  
+    if (slotIt == variables.end()) {
+        throw std::runtime_error(
+            "use of undeclared variable '" + indexedVariable.name + "'"
+        );
+    }
+    ValueKind variableType = variableTypes[indexedVariable.name];
+    llvm::Value* index;
+    llvm::Value* element;
+    switch (variableType) {
+        case ValueKind::Array: {
+            auto typeIt = arrayVariables.find(indexedVariable.name);
+            if (typeIt == arrayVariables.end()) {
+                throw std::runtime_error("unknown array: " + indexedVariable.name);
+            }
+            
+            llvm::ArrayType* arrayType = typeIt->second;
+
+            // The variable slot contains the pointer to the array.
+            llvm::Value* arrayPointer = builder.CreateLoad(
+                slotIt->second->getAllocatedType(),
+                slotIt->second,
+                "array.ptr"
+            );
+
+            index = generateExpression(*(indexedVariable.index));
+
+            // GEP indices: 0 selects the array object; index selects its element.
+            llvm::Value* elementPointer = builder.CreateInBoundsGEP(
+                arrayType,
+                arrayPointer,
+                {builder.getInt32(0), index},
+                "element.ptr"
+            );
+
+            element = builder.CreateLoad(
+                arrayType->getElementType(), elementPointer, "element"
+            );
+            return TypedValue(element, arrayElementKinds.at(indexedVariable.name));
+            break;}
+        case ValueKind::Ptr: {
+            // name of var: indexedVariable->name
+            // Expression index: indexedVariable->index
+            // llvm::Value* index: index
+            // AllocaInst of var: slotIt->second
+
+            // The variable slot contains the pointer to the block of memory.
+            llvm::Value* pointerToMem = builder.CreateLoad(
+                slotIt->second->getAllocatedType(),
+                slotIt->second,
+                "array.ptr"
+            );
+
+            index = generateExpression(*(indexedVariable.index));
+
+            // GEP indices: 0 selects the memory object; index selects its element.
+            llvm::Value* elementBytePointer = builder.CreateInBoundsGEP(builder.getInt8Ty(), pointerToMem, index, "element.ptr");
+
+            element = builder.CreateLoad(
+                builder.getInt8Ty(), elementBytePointer, "element"
+            );
+            return TypedValue(element, ValueKind::I8); // element is of 1 byte width because we are extracting exactly one byte
+            break;}
+        case ValueKind::String: {
+            // The variable slot contains the pointer to the array.
+            // a string var stores the ptr to the first char as it's value. Here we load that ptr as arrayPointer
+            llvm::Value* arrayPointer = builder.CreateLoad(
+                slotIt->second->getAllocatedType(), // i8 types
+                slotIt->second, // alloca inst of the var
+                "array.ptr"
+            );
+
+            index = generateExpression(*(indexedVariable.index));
+
+            llvm::Value* elementPointer = builder.CreateInBoundsGEP(
+                builder.getInt8Ty(),  // each element is one i8 (char)
+                arrayPointer,          // pointer to the first character
+                index,                // index into the characters
+                "char.ptr"
+            );
+
+            element = builder.CreateLoad(builder.getInt8Ty(), elementPointer, "element"); // actually load the element from the element ptr
+            return TypedValue(element, ValueKind::Char);
+            break;}
+        default: {
+            throw std::runtime_error("Expected indexed var expression for \"" + indexedVariable.name + "[]\" to be indexing an object of type string, ptr, or array");
+            break;}
+    }
+
+}
+            
+
+
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateLength(const Expression& expression) {
     TypedValue source = generateExpression(expression);
-/*
-    if (source.kind == ValueKind::String) {
-        // we need to generate IR that loops over a null terminated char array
-        // to do this, we will use GEP and increment an index each iteration
-        // ======================= TARGET GENERATED IR 
-        /*
-        Entry:
-            Nop
-            Nop
-            br label %whileConditional
-        whileConditional:
-            %res1 = icmp slt i32 %i, 10 ; slt = signed less than
-            br i1 %res1, label %whileBody, label %mergeLoop
-        whileBody:
-            Nop
-            Nop
-            br label %whileConditional
-        mergeLoop:
-            Nop
-            nop
-        
-           llvm::Function* currentFunction = builder.GetInsertBlock()->getParent();
+    
+    // UNFINISHED
 
-            llvm::BasicBlock* condBlock = llvm::BasicBlock::Create(context, "whileConditional", currentFunction);
-            llvm::BasicBlock* bodyBlock = llvm::BasicBlock::Create(context, "whileBody", currentFunction);
-            llvm::BasicBlock* mergeBlock = llvm::BasicBlock::Create(context, "whileMerge", currentFunction);
-
-            llvm::Value* index = 
-            builder.CreateBr(condBlock); // jump to the conditional block
-
-        // build cond block
-            builder.SetInsertPoint(condBlock);
-            // we need to load the char value of the string using GEP 
-            // to do that, we first need the address of the element
-            llvm::Value* elementAddress = builder.CreateInBoundsGEP(
-                getInt8Ty(),       // type of the pointed-to element
-                source.value,       // pointer to the start
-                ,             // offset/index
-                "element.ptr"      // name for the generated instruction
-            );
-            // then we need to load the value at the element address
-            builder.CreateLoad()
-            // then we need to compare the element value with 0 (null terminator)
-            llvm::Value* conditional = ;
-            // if element value is NOT 0 (NE) then we jump to the body block because we are still in the char, else it is 0 meaning we found the null terminator
-            builder.CreateCondBr(conditional, bodyBlock, mergeBlock); // if conditional, jump to then block, else jump to merge block
-            
-        // build body block
-            builder.SetInsertPoint(bodyBlock);
-            for (const auto& statement : definition->body) {
-                if (currentBlockIsTerminated()) {
-                    break;
-                }
-                generateStatement(*statement, mergeBlock, condBlock);
-            }
-            builder.CreateBr(condBlock);
-
-            builder.SetInsertPoint(mergeBlock);
-
-    }
-*/
+    // eventually this function will work only for arrays. strLength is in the stdlib
 
     return TypedValue(source); // placeholder
 }
