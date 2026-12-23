@@ -8,12 +8,12 @@
 #include <cstdint>
 #include <variant>
 
-namespace {
-[[noreturn]] void reportParserError(const char* message) {
-    std::cerr << "Error: " << message << '\n';
+
+[[noreturn]] void Parser::reportParserError(const char* message) const {
+    std::cerr << "Rabil compilation Parser Error at token index " << std::to_string(position) << " : " << message << '\n';
     std::exit(EXIT_FAILURE);
 }
-}
+
 
 
 

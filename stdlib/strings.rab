@@ -9,10 +9,12 @@ The conversion algorithm is:
 For example, -42 yields digits 2, then 4; adding the sign and reversing produces "-42".
 
 One detail to handle carefully: widen the signed i8 before taking its magnitude. Negating -128 in an i8 cannot represent 128, but it fits in i16.
-*/
 
-// he\0 + llo\0
-// hello\0
+
+def i8ToString(i8 source) -> string {
+
+}
+*/
 
 def concat(string str1, string str2) -> string {
     let str1Length = strLength(str1);
@@ -69,4 +71,3 @@ loop {
 }
 */
 
-print(strComp(concat("he", "llo"), "hello"));

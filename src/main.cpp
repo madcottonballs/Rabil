@@ -130,6 +130,14 @@ int main(int argc, char* argv[]) {
     std::string source = readSourceFromFile(sourceFileName);
     std::vector<Token> tokens = lexer.tokenize(source);
 
+    // DEBUG
+    /*
+    for (std::size_t i = 0; i < tokens.size() && i < 5; ++i) {
+    std::cerr << i << ": type="
+              << static_cast<int>(tokens[i].type)
+              << ", value=[" << tokens[i].value << "]\n";
+}*/
+
     // Keep the existing lexer/AST inspection mode as the default. In IR mode,
     // parse the tokens into a Program, then pass that tree to the generator.
     if (emitIR) {

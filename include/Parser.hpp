@@ -19,6 +19,8 @@ private:
     bool match(TokenType type);
     bool check(TokenType type) const;
 
+    [[noreturn]] void reportParserError(const char* message) const;
+
     // Expression parsing
     std::unique_ptr<Expression> parsePrimary();
     std::unique_ptr<Expression> parseFunctionCall(std::string functionName);

@@ -12,6 +12,8 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 
 Need to implement:
     **Support for indexed reassignment for strings** 
+    **macro's**
+    **file I/O**
 
 LLVM IR generation:
     Build with "cmake --build build --config Debug"
@@ -50,6 +52,16 @@ types:
     string: Characters stringed together
     typeRef: A reference to a type. Used for function arguments and return types.
 
+pre-processer statements:
+    #insert |string path_to_file|;
+        Inserts the file specified by the path into the current file.
+        The path must be a string literal.
+        The path is relative to the working directory that the compiler is called from.
+        This is similar to the #include statement in C/C++.
+        This is used to include *local* libraries into the current file. For example, if you have a library called "helperFunctions.rab" in the same directory as your working directory, you can include it with "#insert "helperFunctions.rab";".
+        If you insert a file that does not exist, the compiler will throw an error.
+        If you insert a file that has already been inserted, the compiler will not throw an error. Duplicate insertions are depenedent on the user not to insert the same file multiple times.
+        Never insert a file that inserts the current file. This will cause an infinite loop and the compiler will stall infinitely without any error message. The compiler does not check for this because it is the user's responsibility to not do this.
 statements:
     typeOf(|value|):
         Returns in string format the type of the value entered.
