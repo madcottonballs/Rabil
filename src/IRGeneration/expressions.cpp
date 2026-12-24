@@ -525,6 +525,10 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateArrowExpression(
 }
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateCallExpression(const FunctionCallExpression& call) {
+//   fields of FunctionCallExpression  
+//    std::string functionName;
+//    std::vector<std::unique_ptr<Expression>> arguments;
+
     llvm::Function* function = module->getFunction(call.functionName);
     if (!function) {
         throw std::runtime_error(

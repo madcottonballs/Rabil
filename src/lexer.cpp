@@ -14,6 +14,7 @@ bool containsOnlyDigits(const std::string& text);
 bool containsOnlyDigitsOrDots(const std::string& text); 
 bool containsDot(const std::string& text);
 [[noreturn]] void ppError(const char* message);
+void ppWarning(std::string message);
 std::string readFile(const std::string& path);
 
 // pre-processing error
@@ -22,9 +23,14 @@ std::string readFile(const std::string& path);
     std::exit(EXIT_FAILURE);
 }
 
+void ppWarning(std::string message) { 
+    std::cerr << "Rabil compilation Pre-Processing *warning*: " << message << '\n';
+}
+
 // helper function for pre-processer to resolve insert statements.
 // Takes a path to the local file relative to the working directory
 // returns the file contents as a std::string
+// also checks if the file exists and errors if it doesn't
 std::string readFile(const std::string& path) {
     if (!std::filesystem::exists(path)) {
         throw std::runtime_error("File does not exist: " + path);
@@ -173,7 +179,7 @@ bool containsDot(const std::string& text) {
 
 // pre-processing stage that will eventually be re-configured to be in a seperate file. For now, it's a god-function that has
 // several distinct stages, including resolving insert's, macro's (in the future), and stripping single-line and multi-line comments
-std::string Lexer::preProcessing(std::string& source) {
+std::string Lexer::preProcessing(std::string& source, std::vector<std::filesystem::path>& namesOfInsertees) {
 // ======================================= strips the source file of comments ======================================= 
     size_t position = 0;
     bool inComment = false;
@@ -223,6 +229,7 @@ std::string Lexer::preProcessing(std::string& source) {
     std::size_t startOfStatement;
     std::string pathName;
     std::string inserteeFile;
+    std::size_t statementLength;
     
     while (index != std::string::npos) { // loop runs until we cannot find the substring
         pathName = std::string();
@@ -246,13 +253,26 @@ std::string Lexer::preProcessing(std::string& source) {
             ppError("#insert statement expected to end with a semi-colon following string pathName");
         }
         // done tokenizing the statement, time to process it
+        statementLength = index - startOfStatement + 1;
 
-        inserteeFile = readFile(pathName);
-        inserteeFile = preProcessing(inserteeFile); // do pre-processing on the insertee file as well
-        const std::size_t statementLength = index - startOfStatement + 1;
-        strippedSource.replace(startOfStatement, statementLength, inserteeFile); // deletes the insert statement and replaces it with the new file
+
+        inserteeFile = readFile(pathName);  // checks if the file exists and if it does it reads the contents in
         
-
+        std::filesystem::path pathNameAsPathTy = pathName;
+        bool pathAlreadyInserted = std::find(namesOfInsertees.begin(), namesOfInsertees.end(), pathNameAsPathTy) != namesOfInsertees.end();
+        if (pathAlreadyInserted) {
+            // skip over reading the file in, pre-processing it, and then replacing it in the main file
+            // we use a label here because we still want the index to be reassigned and the insert statement erased to prevent running into it again
+            inserteeFile = std::string(); // empty
+            ppWarning("Path \"" + pathName + "\" has already been inserted or is the main file itself. We did not include it to prevent circular or dual inserts.");
+            goto end; 
+        }
+        namesOfInsertees.push_back(pathNameAsPathTy);
+        
+        inserteeFile = preProcessing(inserteeFile, namesOfInsertees); // do pre-processing on the insertee file as well
+        
+        end:
+        strippedSource.replace(startOfStatement, statementLength, inserteeFile); // deletes the insert statement and replaces it with the new file (unless the file is already in the main file, then we replace it with nothing)
         // this has to be checked at the end because all the code above requires index to be valid,
         // and it is valid until it is potentially reassigned to be invalid at this line
         index = strippedSource.find(insertText); // returns npos if the substring isnt found
@@ -267,7 +287,7 @@ std::string Lexer::preProcessing(std::string& source) {
 
 }
 
-std::vector<Token> Lexer::tokenize(std::string source) {
+std::vector<Token> Lexer::tokenize(std::string source, std::string sourceFileName) {
     std::vector<Token> tokens;
     size_t position = 0; // char index for entire source
     size_t line = 0;
@@ -275,7 +295,13 @@ std::vector<Token> Lexer::tokenize(std::string source) {
     bool inChar = false;
     std::string tokenBeingBuilt;
 
-    std::string strippedSource = preProcessing(source);
+    // this chunk of code calls the preProcesser, but also sets up the namesOfInsertees vector which is
+    // used to prevent inserting the same file multiple times.
+    // we also add the current file path name to the vector to prevent circular inserts.
+    std::vector<std::filesystem::path> namesOfInsertees;
+    std::filesystem::path filePath = sourceFileName;
+    namesOfInsertees.push_back(filePath);                              
+    std::string strippedSource = preProcessing(source, namesOfInsertees);
 
     TokenType lastTokensType;
 

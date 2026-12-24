@@ -128,9 +128,9 @@ int main(int argc, char* argv[]) {
 
     // Read the file, then turn its characters into Tokens using the lexer.
     std::string source = readSourceFromFile(sourceFileName);
-    std::vector<Token> tokens = lexer.tokenize(source);
+    std::vector<Token> tokens = lexer.tokenize(source, sourceFileName);
 
-    // DEBUG
+    // DEBUG -- prints the first 5 tokens
     /*
     for (std::size_t i = 0; i < tokens.size() && i < 5; ++i) {
     std::cerr << i << ": type="
@@ -246,7 +246,8 @@ int main(int argc, char* argv[]) {
         const std::string irFilename = irPath.string();
         const std::string executableFilename = executablePath.string();
         const char* compilerArguments[] = {
-            "clang", irFilename.c_str(), "-o", executableFilename.c_str(), nullptr
+            "clang", "-Wno-override-module", irFilename.c_str(), "-o",
+            executableFilename.c_str(), nullptr
         };
         compilerStatus = _spawnvp(_P_WAIT, "clang", compilerArguments);
 #else
@@ -259,7 +260,7 @@ int main(int argc, char* argv[]) {
             return quoted + "'";
         };
         const std::string command =
-            "clang " + shellQuote(irPath.string()) + " -o " +
+            "clang -Wno-override-module " + shellQuote(irPath.string()) + " -o " +
             shellQuote(executablePath.string());
         compilerStatus = std::system(command.c_str());
 #endif
