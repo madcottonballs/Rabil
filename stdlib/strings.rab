@@ -15,10 +15,11 @@ def i8ToString(i8 source) -> string {
 
 }
 */
-namespace strs {
+
+namespace strings {
     def concat(string str1, string str2) -> string {
-        let str1Length = strLength(str1);
-        let str2Length = strLength(str2);
+        let str1Length = strings.strLength(str1);
+        let str2Length = strings.strLength(str2);
         let combinedLength = str1Length + str2Length;
 
         let newString = malloc(combinedLength + 1); // allocate space for the new string plus one for the new null terminator
@@ -46,10 +47,10 @@ namespace strs {
     }
 
     // Case sensitive string == string 
-    def strComp(string str1, string str2) -> bool {
+    def comp(string str1, string str2) -> bool {
         // if the strings arent the same length, they aren't equal
-        let lengthOfStr1 = strLength(str1);
-        if lengthOfStr1 != strLength(str2) {
+        let lengthOfStr1 = strings.strLength(str1);
+        if lengthOfStr1 != strings.strLength(str2) {
             return(false);
         }
         loop i, lengthOfStr1 times {
@@ -61,16 +62,3 @@ namespace strs {
     }
 
 }
-
-
-/*
-let userInput = "n"; // empty
-loop {
-    userInput = input(256);
-    if strComp(userInput, "cls") {
-        break;
-    }
-    print(strComp(userInput, "hello"));
-}
-*/
-

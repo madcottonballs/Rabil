@@ -37,6 +37,7 @@ enum class TokenType {
     Next,
     CATS,
     Length,
+    Namespace,
 
     // Keywords/Operators
     And,

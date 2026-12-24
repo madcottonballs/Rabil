@@ -1,0 +1,8 @@
+let var = [i32 x 2];
+let foo = 0;
+var[foo] = 100;
+var[1] = 150;
+
+print(var);
+print(var[0]);
+print(var[1]);

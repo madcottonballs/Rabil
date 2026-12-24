@@ -112,14 +112,23 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
 
 
     if (check(TokenType::Identifier)) {
-        const Token& identifier = currentToken();
-        advance();
-        if (check(TokenType::LeftParen)) {
-            return parseFunctionCall(identifier.value);
-        } else if (check(TokenType::LeftSquare)) {
-            return parseIndexedVariableExpression(identifier.value); // cursor is over opening left square bracket
+        const Token& identifier = advance();
+        std::string mutatedId = identifier.value; // short for mutated identifier
+
+        while (match(TokenType::Dot)) {
+            if (check(TokenType::Identifier)) {
+                mutatedId += "." + advance().value; // advance() returns the currentToken AND advances to the next
+            } else {
+                reportParserError("Invalid dot operator structure, expected |identifier|.|identifier|");
+            }
         }
-        return std::make_unique<VariableExpression>(identifier.value);
+        
+        if (check(TokenType::LeftParen)) {
+            return parseFunctionCall(mutatedId);
+        } else if (check(TokenType::LeftSquare)) {
+            return parseIndexedVariableExpression(mutatedId); // cursor is over opening left square bracket
+        }
+        return std::make_unique<VariableExpression>(mutatedId);
     }
 
     if (match(TokenType::Print)) {
@@ -399,7 +408,15 @@ std::unique_ptr<Expression> Parser::parseBooleanOpers() {
 
     auto left = parseUnary();
 
-    while (check(TokenType::Equal) || check(TokenType::Greater) || check(TokenType::Less) || check(TokenType::NotEq) || check(TokenType::GtrOrEq) || check(TokenType::LessOrEq) || check(TokenType::And) || check(TokenType::Or)) { // add OR checks for each boolean operator as it gets added
+    while (
+        check(TokenType::Equal) ||
+         check(TokenType::Greater) ||
+          check(TokenType::Less) ||
+           check(TokenType::NotEq) ||
+            check(TokenType::GtrOrEq) ||
+             check(TokenType::LessOrEq) ||
+              check(TokenType::And) ||
+               check(TokenType::Or)) { // add OR checks for each boolean operator as it gets added
 
         TokenType op = advance().type;
         auto right = parseUnary();
@@ -525,6 +542,10 @@ std::unique_ptr<Statement> Parser::parseStatement() {
 
     if (check(TokenType::Loop)) {
         return parseAnyLoopStatement();
+    }
+
+    if (check(TokenType::Namespace)) {
+        return parseNamespaceStatement();
     }
 
     
@@ -797,6 +818,30 @@ std::unique_ptr<Statement> Parser::parseWhileStatement() { // correct syntax: wh
     
     return std::make_unique<WhileStatement>(
             std::move(expression),
+            std::move(body)
+        );
+    }
+    
+std::unique_ptr<Statement> Parser::parseNamespaceStatement() { // correct syntax: namespace |identifier| { };
+
+    advance(); // Consume 'namespace'.
+
+    
+    if (!check(TokenType::Identifier)) {
+        reportParserError("Expected an identifier after 'namespace'.");
+    }
+
+    Token name = advance(); // returns the current token AND advances 
+    
+    if (!match(TokenType::LeftCurly)) {
+        reportParserError("Expected opening curly bracket after identifier in a namespace statement.");
+    }
+
+    // find closing curly bracket for while body
+    std::vector<std::unique_ptr<Statement>> body = helper_FindClosingCurly();
+    
+    return std::make_unique<NamespaceStatement>(
+            std::move(name.value),
             std::move(body)
         );
     }

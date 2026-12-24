@@ -108,8 +108,8 @@ private:
     TypedValue generateLength(const Expression& expression); 
     TypedValue generateIndexedVarExpression(const IndexedVariableExpression& indexedVariable);       
     
-    llvm::Function* declareFunction(const FunctionDecStatement& definition);
-    void generateFunctionBody(const FunctionDecStatement& definition);
+    llvm::Function* declareFunction(const FunctionDecStatement& definition, std::string prefix="");
+    void generateFunctionBody(const FunctionDecStatement& definition, std::string prefix="");
     llvm::Value* generateStatement(const Statement& statement, llvm::BasicBlock* breakJump = nullptr, llvm::BasicBlock* nextJump = nullptr);
     llvm::Value* generateVariableReassignment(const VariableReassignment* reassignment);
     llvm::Value* generateIndexedVariableReassignment(const IndexedVariableReassignment* definition);
@@ -121,7 +121,8 @@ private:
     llvm::Value* generateSpecifiedLoop(const SpecifiedLoopStatement* definition);
     llvm::Value* generateVarDecleration(const VariableDeclaration* declaration);
     llvm::Value* generateBreak(const BreakStatement* breakStatement, llvm::BasicBlock* breakJump);
-    llvm::Value* generateNext(const NextStatement* nextStatement, llvm::BasicBlock* nextJump);    
+    llvm::Value* generateNext(const NextStatement* nextStatement, llvm::BasicBlock* nextJump); 
+    std::string generateNamespace(const NamespaceStatement& definition, std::string originalNamespace);
 
     llvm::Type* getFunctionType(const std::string& name);
     ValueKind getValueKind(const std::string& name) const;

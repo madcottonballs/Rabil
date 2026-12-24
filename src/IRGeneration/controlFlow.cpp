@@ -1,12 +1,99 @@
 #include "IRGeneratorInternal.hpp"
 
-llvm::Function* rabil::detail::CodeGenerator::declareFunction(const FunctionDecStatement& definition) {
-    if (definition.functionName == "main") {
+// returns the namespace name
+// We need to pass the NamespaceStatement.namespaceName into every function definition and decleration
+// to handle nested namespaces, check for namespace statements and if you find them, recursively call generateNamespace
+/* Example program:
+namespace strings {
+    def concat(string str1, string str2) -> string {
+        let str1Length = strLength(str1);
+        let str2Length = strLength(str2);
+        let combinedLength = str1Length + str2Length;
+
+        let newString = malloc(combinedLength + 1); // allocate space for the new string plus one for the new null terminator
+        // copy data from the first string to the new string
+        loop i, str1Length times {
+            newString[i] = str1[i];
+        }
+        // copy data from the second string to the new string
+        loop i2, str2Length times {
+            newString[i2 + str1Length] = str2[i2];
+        }
+        newString[combinedLength] = (0 -> char);
+
+        let returnValue = CATS(newString);
+        return(returnValue);
+    }
+}
+*/
+std::string rabil::detail::CodeGenerator::generateNamespace(const NamespaceStatement& definition, std::string originalNamespace) {
+    std::string currentNamespace; // currentNamespace is the finished prefix (for the example program up there, it would be "strings")
+    if (originalNamespace == std::string()) {
+        currentNamespace = definition.namespaceName;
+    } else {
+        currentNamespace = originalNamespace + "." + definition.namespaceName;
+    }
+
+    for (const auto& statement : definition.body) {
+        if (const auto* ndefinition =
+                dynamic_cast<const NamespaceStatement*>(statement.get())) {
+            generateNamespace(*ndefinition, currentNamespace);
+        }
+    }
+
+    
+    // Declare functions first so forward calls and recursion can resolve.
+    // this generates function declerations that are in a namespace statement
+    for (const auto& statement : definition.body) {
+        if (const auto* fdefinition =
+                dynamic_cast<const FunctionDecStatement*>(statement.get())) {
+            declareFunction(*fdefinition, currentNamespace);
+        }
+    }
+    // this generates function body definitions that are in a namespace statement
+    for (const auto& statement : definition.body) { // statement is a read-only immutable unique_ptr to a statement
+        if (const auto* definition =
+                dynamic_cast<const FunctionDecStatement*>(statement.get())) {
+            generateFunctionBody(*definition, currentNamespace);
+        }
+    }
+
+    // this generates statements that are in a namespace
+    for (const auto& statement : definition.body) {
+        // namespace and function dec were handled earlier
+        if (dynamic_cast<const FunctionDecStatement*>(statement.get())) {
+            continue;
+        }
+        if (dynamic_cast<const NamespaceStatement*>(statement.get())) {
+            continue;
+        }
+
+        if (currentBlockIsTerminated()) {
+            break;
+        }
+        generateStatement(*statement);
+    }
+
+
+
+    return definition.namespaceName;
+}
+
+llvm::Function* rabil::detail::CodeGenerator::declareFunction(const FunctionDecStatement& definition, std::string prefix) {
+    // if the prefix is empty, set the functionName to just be the definition.functionName. If it's full, append the prefix + . to the start of the functionName.
+    std::string functionName;
+    if (prefix == std::string()) {
+        functionName = definition.functionName;
+    } else {
+        functionName = prefix + "." +  definition.functionName;
+    }
+    
+    if (functionName == "main") {
         throw std::runtime_error("'main' is reserved");
     }
     if (definition.paramNames.size() != definition.paramTypes.size()) {
         throw std::runtime_error(
-            "function '" + definition.functionName +
+            "function '" + functionName +
             "' has a different number of parameter names and types"
         );
     }
@@ -18,9 +105,9 @@ llvm::Function* rabil::detail::CodeGenerator::declareFunction(const FunctionDecS
         parameterKinds.push_back(getValueKind(parameter.value));
     }
 
-    if (module->getFunction(definition.functionName)) {
+    if (module->getFunction(functionName)) {
         throw std::runtime_error(
-            "function '" + definition.functionName + "' is defined more than once"
+            "function '" + functionName + "' is defined more than once"
         );
     }
 
@@ -30,13 +117,13 @@ llvm::Function* rabil::detail::CodeGenerator::declareFunction(const FunctionDecS
     llvm::Function* function = llvm::Function::Create(
         functionType,
         llvm::Function::ExternalLinkage,
-        definition.functionName,
+        functionName,
         *module
     );
     functionReturnKinds.emplace(
-        definition.functionName, getValueKind(definition.functionType)
+        functionName, getValueKind(definition.functionType)
     );
-    functionParameterKinds.emplace(definition.functionName, std::move(parameterKinds));
+    functionParameterKinds.emplace(functionName, std::move(parameterKinds));
 
     auto parameterName = definition.paramNames.begin();
     for (llvm::Argument& argument : function->args()) {
@@ -46,8 +133,15 @@ llvm::Function* rabil::detail::CodeGenerator::declareFunction(const FunctionDecS
     return function;
 }
 
-void rabil::detail::CodeGenerator::generateFunctionBody(const FunctionDecStatement& definition) {
-    llvm::Function* function = module->getFunction(definition.functionName);
+void rabil::detail::CodeGenerator::generateFunctionBody(const FunctionDecStatement& definition, std::string prefix) {
+    // if the prefix is empty, set the functionName to just be the definition.functionName. If it's full, append the prefix + . to the start of the functionName.
+    std::string functionName;
+    if (prefix == std::string()) {
+        functionName = definition.functionName;
+    } else {
+        functionName = prefix + "." +  definition.functionName;
+    }
+    llvm::Function* function = module->getFunction(functionName);
     llvm::BasicBlock* entry =
         llvm::BasicBlock::Create(context, "entry", function);
     builder.SetInsertPoint(entry);
@@ -82,7 +176,7 @@ void rabil::detail::CodeGenerator::generateFunctionBody(const FunctionDecStateme
     }
     if (!currentBlockIsTerminated()) {
         throw std::runtime_error(
-            "function '" + definition.functionName + "' must return a value"
+            "function '" + functionName + "' must return a value"
         );
     }
     variables = std::move(savedVariables);

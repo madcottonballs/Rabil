@@ -54,6 +54,7 @@ private:
     std::unique_ptr<Statement> parseIndexedReassignStatement();
     std::unique_ptr<Statement> parseBreakStatement();
     std::unique_ptr<Statement> parseNextStatement();
+    std::unique_ptr<Statement> parseNamespaceStatement();
     
     std::vector<std::unique_ptr<Statement>> helper_FindClosingCurly();
 

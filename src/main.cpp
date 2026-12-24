@@ -46,7 +46,6 @@ std::string tokenTypeToString(TokenType type) {
         case TokenType::RightParen: return "RightParen";
         case TokenType::EndOfFile: return "EndOfFile";
         case TokenType::Unknown: return "Unknown";
-        case TokenType::Dot: return "Dot";
         case TokenType::Float: return "Float";
         default: return "Unrecognized";
     }

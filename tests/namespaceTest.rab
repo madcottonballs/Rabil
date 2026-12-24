@@ -1,0 +1,15 @@
+#insert "stdlib\strings.rab";
+
+namespace test1 {
+    namespace test2{
+        def testfunction() -> i32 {
+            return(0);
+        }
+    }
+}
+
+print(test1.test2.testfunction());
+
+let str1 = "hello ";
+let str2 = "world";
+print(strings.concat(str1, str2));

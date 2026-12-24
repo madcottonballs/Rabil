@@ -66,17 +66,28 @@ ValueKind CodeGenerator::getValueKind(const std::string& name) const {
     throw std::runtime_error("unsupported ValueKind '" + name + "'");
 }
 
+// this is the IR generation stage. This is the master function that translates the AST to IR.
 std::string CodeGenerator::generate(const Program& program) {
     module = std::make_unique<llvm::Module>("rabil", context);
     module->setTargetTriple(
         llvm::Triple(llvm::sys::getDefaultTargetTriple())
     );
 
-    // Declare functions first so forward calls and recursion can resolve.
+    // check for namespace statements first because functions and variables will rely on knowing what namespace they're in 
+    // generateNamespace generates all functions and statements and namespaces in them
+    std::string currentNamespace;
     for (const auto& statement : program.statements) {
-        if (const auto* definition =
+        if (const auto* ndefinition =
+                dynamic_cast<const NamespaceStatement*>(statement.get())) {
+            generateNamespace(*ndefinition, currentNamespace);
+        }
+    }
+
+    // Declare functions first so forward calls and recursion can resolve. This checks for functions not in a namespace
+    for (const auto& statement : program.statements) {
+        if (const auto* fdefinition =
                 dynamic_cast<const FunctionDecStatement*>(statement.get())) {
-            declareFunction(*definition);
+            declareFunction(*fdefinition);
         }
     }
     for (const auto& statement : program.statements) {
@@ -98,10 +109,17 @@ std::string CodeGenerator::generate(const Program& program) {
     llvm::BasicBlock* entry = llvm::BasicBlock::Create(context, "entry", mainFunction);
     builder.SetInsertPoint(entry);
 
+
+    // this handles top level statements not in a namespace or function
     for (const auto& statement : program.statements) {
+        // namespace and function dec were handled earlier
         if (dynamic_cast<const FunctionDecStatement*>(statement.get())) {
             continue;
         }
+        if (dynamic_cast<const NamespaceStatement*>(statement.get())) {
+            continue;
+        }
+
         if (currentBlockIsTerminated()) {
             break;
         }
