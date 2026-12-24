@@ -16,8 +16,10 @@ Need to implement:
     **file I/O**
     **Add namespace keyword**
     **Add support for enums**
+    **Split the pre-processor stage into a unique file with a unique class**
+    **Add structs**
 
-LLVM IR generation:
+Compiler developer notes:
     Build with "cmake --build build --config Debug"
     Generate IR with ".\build\Debug\rabil.exe --emit-ir (filename)"
 
@@ -28,8 +30,19 @@ LLVM IR generation:
         ".\build\Debug\rabil.exe --emit-ir .\tests\test.rab output.ll"
     To print IR in the terminal instead, use "-" as the output path:
         ".\build\Debug\rabil.exe --emit-ir .\tests\test.rab -"
-    This first backend supports integer and floating-point arithmetic,
-    immutable let declarations, printing numbers and strings, and exit(...).
+
+    How to add a new statement/expression type to the compiler:
+        1. Add the function to the README.md file.
+        2. Design the AST node for it, inheriting from either Statement or Expression class, add this to AST.hpp.
+        3. In Token.hpp add a new token type for the statement/expression.
+        4. In Lexer.cpp go into the closePreviousToken() function and add a case for the new token type inthe right section. This is where you will define how the lexer recognizes the new statement/expression. Model your case after the other cases in this function. It should add a token of the new token type to the tokens vector.
+        5. If the new token is a statement, add a check() for it in Parser.cpp in the parseStatement() function. If it is an expression, add a match() for it in parsePrimary() instead. Model your check/match after the other checks/matches in these functions. It should call a new function that you will create to parse the new statement/expression.
+        6. Create the new function in Parser.cpp to parse the new statement/expression. Model it after the other parse functions in this file, ideally copying and pasting the structure of an existing function with a similiar syntax. It should create the new AST node of the node type you created in step 2 and return it. Remember that the parseAddition() function should be called when you expect an expression to be returned.
+        7. If your new keyword is a statement, add it's case to the statements.cpp file under the function generateStatement(). Model your new case after the other cases in this function. It should generate the LLVM IR for the new statement. Generate a new function that takes your new AST node type as an argument and generates the LLVM IR for it. If your new keyword is an expression, add it's case to the expressions.cpp file under the function generateExpression(). Model your new case after the other cases in this function. It should generate the LLVM IR for the new expression. Create a new function that takes your new AST node type as an argument and generates the LLVM IR for it.
+        8. Add the declaration of your new function to the IRGeneratorInternal.hpp file.
+        9. Test extensively. Make sure to test all edge cases and error cases. Add tests to the tests directory. 
+
+
 
 LLVM IR notes:
     store [type] [origin], ptr [dest], align [size divisible by]

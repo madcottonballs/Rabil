@@ -24,6 +24,7 @@
 #include "IRGenerator.hpp"
 
 // Converts token types into readable names.
+// Deprecated
 std::string tokenTypeToString(TokenType type) {
     switch (type) {
         case TokenType::i8: return "i8";
@@ -52,6 +53,7 @@ std::string tokenTypeToString(TokenType type) {
 }
 
 // Recursively prints an expression and its children.
+// Deprecated
 void printExpression(const Expression* expression, int depth = 0) {
     std::string indent(depth * 2, ' ');
 

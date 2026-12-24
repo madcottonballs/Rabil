@@ -387,6 +387,20 @@ public:
 // ============================================================
 // CONTROL FLOW
 // ============================================================
+class NamespaceStatement : public Statement {
+public:
+    std::string namespaceName;
+    std::vector<std::unique_ptr<Statement>> body;
+
+    NamespaceStatement(
+        std::string namespaceName,
+        std::vector<std::unique_ptr<Statement>> body
+    )
+        : namespaceName(std::move(namespaceName)),
+          body(std::move(body)) {}
+};
+
+
 class FunctionDecStatement : public Statement {
 public:
     std::string functionName;
@@ -453,7 +467,6 @@ public:
          Thenbody(std::move(Thenbody)),
          Elsebody(std::move(Elsebody)) {}
 };
-
 
 class WhileStatement : public Statement {
 public:
