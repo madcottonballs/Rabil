@@ -60,17 +60,18 @@ Compiler developer notes:
 LLVM IR notes:
     store [type] [origin], ptr [dest], align [size divisible by]
 
-quick debug commands:
+quick DEVELOPMENT commands:
 
 cmake --build build (compiles the compiler)
 .\build\Debug\rabil.exe --emit-exe "tests/test.rab" "tests/test.exe" (uses Rabil compiler to compile a test program to an exe)
 .\build\Debug\rabil.exe --emit-ir "tests/test.rab" "tests/test.ll" (uses Rabil compiler to compile a test program to the llvm ir)
 .\tests/test.exe (runs the generated test exe)
+python clearGeneratedTestFiles.py (clears all generated test exe and llvm ir files)
 
-Arithmatic between integers and floats is valid. Weakly typed.
-Support for unsigned integers has been removed because they are not supported in LLVM IR. Use signed integers instead.
 
 types:
+    Arithmatic between integers and floats is valid. Weakly typed.
+    Support for unsigned integers has been removed because they are not fully supported in LLVM IR. Use signed integers instead. Will possibly be added back in the future.
     i8: 8-bit signed integer
     i16: 16-bit signed integer
     i32: 32-bit signed integer
