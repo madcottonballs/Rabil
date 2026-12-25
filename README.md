@@ -20,18 +20,23 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 - Systems language
 - No implicit type conversions - strongly typed
 - Procedural
+- High level semantics with low level control
 
-## types:
+## types (case-sensitive):
 
 - Arithmatic between integers and floats is valid. Weakly typed.
 - Support for unsigned integers has been removed because they are not fully supported in LLVM IR. Use signed integers instead. Will possibly be added back in the future.
-- i8: 8-bit signed integer
-- i16: 16-bit signed integer
-- i32: 32-bit signed integer
-- i64: 64-bit signed integer
-- float: 64-bit decimal number
-- bool: boolean value, true or false
-- string: Characters stringed together
+### user-types:
+- i8: 8-bit signed integer (1 byte)
+- i16: 16-bit signed integer (2 bytes)
+- i32: 32-bit signed integer (4 bytes)
+- i64: 64-bit signed integer (8 bytes)
+- float: 64-bit decimal number (8 bytes)
+- bool: boolean value, true or false (1 byte)
+- string: Characters stringed together (length of text + 1 byte for null terminator)
+  - Strings are stored as a ptr to a null terminated char array
+- char: A single character (1 byte)
+### compiler-types:
 - typeRef: A reference to a type. Used for function arguments and return types.
 
 ## pre-processer statements:
@@ -45,9 +50,21 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - If you insert a file that does not exist, the compiler will throw an error.
   - If you insert a file that has already been inserted, the compiler will not throw an error. Duplicate insertions are depenedent on the user not to insert the same file multiple times.
   - Never insert a file that inserts the current file. This will cause an infinite loop and the compiler will stall infinitely without any error message. The compiler does not check for this because it is the user's responsibility to not do this.
-## statements:
+- #const |identifier| |value|;
+    - Defines a constant with the name specified and with the value given.
+    - This is used to create constants in the current file. For example, if you have a constant called "PI" that you want to set to "3.14159", you can do this with "#const PI 3.14159;".
 
-- typeOf(|value|):
+## statements/expressions:
+
+- new(|typeRef|);
+  - Returns an empty or null instance of the type entered.
+  - Integer types return a 0.
+  - Float returns a mutable constant 0.0.
+  - Char returns a 0.
+  - String returns a string obj that is really just a ptr to a char array with the only element being a null terminator.
+  - Bool returns false.
+  - Ptr and array return null pointers. 
+- typeOf(|value|);
   - Returns in string format the type of the value entered.
 - print(|value|);
   - Sends the value to the terminal.
@@ -69,6 +86,9 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 - def |function name|(|type| |name|) -> |return type| {}
   - Defines a function. Example: def add(i32 a, i32 b) -> i32 {}
   - Arguments must specify their type.
+  - Function parameters are mutable, and are local copies of their origin data unless otherwise specified.
+  - Modifications to parameter values are local-only.
+  - Strings, arrays, and pointers are NOT local copies of their origin data because their variable value is simply a ptr to a memory location. The ptr is copied into a new allocation instance, the memory block isn't.
 - |function name|(|value|);
   - Calls a function.
 - input(|integer bufferSize|);
@@ -136,6 +156,10 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - Could be used to, for example, convert concatenated strings to a string.
   - This is primarily used for getting the compiler to recognize strings built char by char in memory as strings. For example, if you have a function that returns a pointer to a character array, you can use this function to get the compiler to recognize it as a string.
   - This function generates no llvm IR code. It is purely a compiler function that is used to get the compiler to recognize a character array as a string.
+- voidPtrToArray(|ptr|, |typeRef|) -> |array|;
+  - This function can also be called VPTA.
+  - Emits no IR, instead simply compels the compiler to recognize the contents of a void pointer as an array.
+  - You have to pass the type of the new array as the second arg.
 - namespace |namespace name| { |block| }
   - Creates a namespace. All functions and variables defined in the block are part of the namespace.
   - To access a function or variable in a namespace, use the syntax: |namespace name|.|function or variable name|.
@@ -202,6 +226,19 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 - &|variable|
   - Returns a pointer to the variable. The variable must be a variable and not an expression.
   - Pointers can only point to scalars.
+- |string or array or ptr|[|index start|:|index end|]
+  - To use this operator, you **HAVE** to insert the slice library, and make sure the #insert statement is outside of any other namespace blocks. The way the slice operator works is by calling a function in the slice library. Will error if it cannot find the right function. Alternatively, you could write your own function that is called by the slice operator by naming it the same thing as the corresponding slice function. Names can be found in slice.rab.
+  - Returns a substring or subarray of the string or array or ptr. The start index is inclusive and the end index is exclusive. The start index
+  - must be less than the end index. The start index must be greater than or equal to 0. The end index must be less than or equal to the 
+  - length of the string or array or ptr. Throws an error if the type is not a string, array, or ptr.
+  - If the compiler doesn't recognize your indices, add parenthesis around them. For example, instead of writing "string[0:x + 1]", write "string[0:(x + 1)]".
+  - Example:
+    ```
+    let example = "hello";
+    print(example[0:4]); // prints "hell"
+    print(example[1:5]); // prints "ello"
+    ```
+
 ## arrays:
 
 - |array variable|[|index|]
@@ -223,14 +260,6 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 - let |name| = [|typeRef| x |integer size|];
   - Creates an array of the type specified by the typeRef and with the size specified by the integer.
   - All data in the array is uninitialized.
-
-## Types (case-sensitive):
-
-- i8, i16, i32, i64
-- bool
-- char
-- string
-- ptr
 
 ## comments:
 

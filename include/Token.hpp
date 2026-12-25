@@ -38,6 +38,7 @@ enum class TokenType {
     CATS,
     Length,
     Namespace,
+    New,
 
     // Keywords/Operators
     And,
@@ -55,6 +56,7 @@ enum class TokenType {
     Arrow,
     Modulo,
     Ampersand,
+    Colon,
     
     Greater,
     Less,

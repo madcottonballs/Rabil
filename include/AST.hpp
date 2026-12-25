@@ -583,6 +583,28 @@ public:
         : expression(std::move(expression)), destType(std::move(destType)) {}
 };
 
+class SliceExpression : public Expression {
+public:
+    std::unique_ptr<Expression> left;
+    std::unique_ptr<Expression> right;
+
+    SliceExpression(
+        std::unique_ptr<Expression> left,
+        std::unique_ptr<Expression> right
+    )
+        : left(std::move(left)),
+          right(std::move(right)) {}
+};
+
+class NewExpression : public Expression {
+public:
+    std::string type;
+
+    explicit NewExpression(std::string type)
+        : type(std::move(type)) {}
+};
+
+
 
 class InputExpression : public Expression {
 public:

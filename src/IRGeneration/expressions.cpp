@@ -1,5 +1,57 @@
 #include "IRGeneratorInternal.hpp"
 
+
+// the following macroes should be assigned their literal function names in slice.rab
+#define STRING_SLICE_GET "slice.stringSliceGet"
+#define ARRAY_SLICE_GET "slice.arraySliceGet"
+
+// stores a std::string into the IR as a ptr to a null-terminated char array, returns the ptr 
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateString(std::string value) {
+    // For strings to be mutable, we have to allocate an array of chars with a null terminating byte.
+    // The llvm::Value* in the TypedValue class will be a ptr to the first char in the string
+    // std::string string->value
+    llvm::Value* pointer;
+    llvm::Type* elementType = builder.getInt8Ty(); // llvm char's are stored as i8
+    int lengthOfString = value.length() + 1; // length of the string + 1 (for the null terminator)
+
+    llvm::ArrayType* llvmArrayBundle = llvm::ArrayType::get(elementType, lengthOfString);
+
+    llvm::AllocaInst* storage = builder.CreateAlloca(llvmArrayBundle, nullptr, "string.storage");
+
+    // Load the pointer to the actual obj.
+    llvm::Value* objPointer = builder.CreateInBoundsGEP(
+        llvmArrayBundle,
+        storage,
+        {builder.getInt32(0), builder.getInt32(0)},
+        "string.ptr"
+    );
+
+    int i = 0;
+    unsigned char character;
+    llvm::Value* bytePointer;
+    while (i < lengthOfString) {
+        bytePointer = builder.CreateInBoundsGEP(
+            builder.getInt8Ty(), // divide the string into 1 byte char chunks
+            objPointer,
+            builder.getInt32(i),
+            "string.char.ptr"
+        );
+        if (i == 0) {pointer = bytePointer;} // pointer to the string obj gets assigned the bytePointer of the first char
+
+        // Write the new value into that element.
+        if (i == (lengthOfString - 1)) {
+            character = static_cast<unsigned char>('\0');
+        } else {
+            character = static_cast<unsigned char>(value[i]);
+        }
+        builder.CreateStore(builder.getInt8(character), bytePointer);
+        i++;
+    }
+
+    return TypedValue(pointer, ValueKind::String);
+
+}
+
     // Convert one AST expression into an LLVM value.
     // Generates the LLVM IR code for a expression
     //
@@ -7,6 +59,7 @@
     // whether the base-class reference really refers to that derived class;
     // the cast returns nullptr if it does not. This is how the generator
     // distinguishes, for example, an IntegerLiteral from a BinaryExpression.
+    
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const Expression& expression) {
 
         // ================================== TYPE GENERATION (converts a literal to llvm::Value*) ==================================
@@ -110,48 +163,7 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
 
         if (const auto* string =
                 dynamic_cast<const StringLiteral*>(&expression)) {
-            // For strings to be mutable, we have to allocate an array of chars with a null terminating byte.
-            // The llvm::Value* in the TypedValue class will be a ptr to the first char in the string
-            // std::string string->value
-            llvm::Value* pointer;
-            llvm::Type* elementType = builder.getInt8Ty(); // llvm char's are stored as i8
-            int lengthOfString = string->value.length() + 1; // length of the string + 1 (for the null terminator)
-
-            llvm::ArrayType* llvmArrayBundle = llvm::ArrayType::get(elementType, lengthOfString);
-
-            llvm::AllocaInst* storage = builder.CreateAlloca(llvmArrayBundle, nullptr, "string.storage");
-
-            // Load the pointer to the actual obj.
-            llvm::Value* objPointer = builder.CreateInBoundsGEP(
-                llvmArrayBundle,
-                storage,
-                {builder.getInt32(0), builder.getInt32(0)},
-                "string.ptr"
-            );
-
-            int i = 0;
-            unsigned char character;
-            llvm::Value* bytePointer;
-            while (i < lengthOfString) {
-                bytePointer = builder.CreateInBoundsGEP(
-                    builder.getInt8Ty(), // divide the string into 1 byte char chunks
-                    objPointer,
-                    builder.getInt32(i),
-                    "string.char.ptr"
-                );
-                if (i == 0) {pointer = bytePointer;} // pointer to the string obj gets assigned the bytePointer of the first char
-
-                // Write the new value into that element.
-                if (i == (lengthOfString - 1)) {
-                    character = static_cast<unsigned char>('\0');
-                } else {
-                    character = static_cast<unsigned char>(string->value[i]);
-                }
-                builder.CreateStore(builder.getInt8(character), bytePointer);
-                i++;
-            }
-        
-            return TypedValue(pointer, ValueKind::String);
+            return generateString(string->value);
         }
 
         // ================================== Keywords in an expression ==================================
@@ -194,6 +206,11 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
         if (const auto* malloc =
                 dynamic_cast<const MallocExpression*>(&expression)) {
             return generateMalloc(*malloc);
+        }
+
+        if (const auto* newe =
+                dynamic_cast<const NewExpression*>(&expression)) {
+            return generateNewExpression(*(newe));
         }
 
 
@@ -290,21 +307,42 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateIndexedVarExpres
                 slotIt->second,
                 "array.ptr"
             );
+            
+            if (SliceExpression* slice = dynamic_cast<SliceExpression*>(indexedVariable.index.get())) { // this branch runs if index resolves to a SliceExpression*
+                TypedValue startIndex = generateExpression(*(slice->left));
+                TypedValue stopIndex = generateExpression(*(slice->right));
+                
+                llvm::Function* function = module->getFunction(ARRAY_SLICE_GET);
+                if (!function) {
+                    throw std::runtime_error(
+                        std::string("Tried to slice array by internally calling function '") + ARRAY_SLICE_GET + std::string("', but it was not found.\nEnsure the slice library is imported if you're using the slice operator.")
+                    );
+                }
 
-            index = generateExpression(*(indexedVariable.index));
+                std::vector<llvm::Value*> arguments;
+                arguments.push_back(arrayPointer);
+                arguments.push_back(startIndex.value);
+                arguments.push_back(stopIndex.value);
 
-            // GEP indices: 0 selects the array object; index selects its element.
-            llvm::Value* elementPointer = builder.CreateInBoundsGEP(
-                arrayType,
-                arrayPointer,
-                {builder.getInt32(0), index},
-                "element.ptr"
-            );
+                llvm::Value* ptrToArray = builder.CreateCall(function, arguments, "calltmp");
+                return TypedValue(ptrToArray, ValueKind::Array);
+            } else {
+                index = generateExpression(*(indexedVariable.index));
 
-            element = builder.CreateLoad(
-                arrayType->getElementType(), elementPointer, "element"
-            );
-            return TypedValue(element, arrayElementKinds.at(indexedVariable.name));
+                // GEP indices: 0 selects the array object; index selects its element.
+                llvm::Value* elementPointer = builder.CreateInBoundsGEP(
+                    arrayType,
+                    arrayPointer,
+                    {builder.getInt32(0), index},
+                    "element.ptr"
+                );
+
+                element = builder.CreateLoad(
+                    arrayType->getElementType(), elementPointer, "element"
+                );
+                return TypedValue(element, arrayElementKinds.at(indexedVariable.name));
+            }
+
             break;}
         case ValueKind::Ptr: {
             // name of var: indexedVariable->name
@@ -338,17 +376,39 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateIndexedVarExpres
                 "array.ptr"
             );
 
-            index = generateExpression(*(indexedVariable.index));
+            // indexedVariable.index is an Expression that MAY be a SliceExpression. Here we check:
+            if (SliceExpression* slice = dynamic_cast<SliceExpression*>(indexedVariable.index.get())) { // this branch runs if index resolves to a SliceExpression*
+                // first we have to resolve both the lhs and rhs to TypedValues
 
-            llvm::Value* elementPointer = builder.CreateInBoundsGEP(
-                builder.getInt8Ty(),  // each element is one i8 (char)
-                arrayPointer,          // pointer to the first character
-                index,                // index into the characters
-                "char.ptr"
-            );
+                TypedValue startIndex = generateExpression(*(slice->left));
+                TypedValue stopIndex = generateExpression(*(slice->right));
+                
+                llvm::Function* function = module->getFunction(STRING_SLICE_GET);
+                if (!function) {
+                    throw std::runtime_error(
+                        std::string("Tried to slice string by internally calling function '") + STRING_SLICE_GET + std::string("', but it was not found.\nEnsure the slice library is imported if you're using the slice operator.")
+                    );
+                }
 
-            element = builder.CreateLoad(builder.getInt8Ty(), elementPointer, "element"); // actually load the element from the element ptr
-            return TypedValue(element, ValueKind::Char);
+                std::vector<llvm::Value*> arguments;
+                arguments.push_back(arrayPointer);
+                arguments.push_back(startIndex.value);
+                arguments.push_back(stopIndex.value);
+
+                llvm::Value* ptrToString = builder.CreateCall(function, arguments, "calltmp");
+                return TypedValue(ptrToString, ValueKind::String);
+            } else { // this branch runs if index resolves to a TypedValue
+                index = generateExpression(*(indexedVariable.index));
+                llvm::Value* elementPointer = builder.CreateInBoundsGEP(
+                    builder.getInt8Ty(),  // each element is one i8 (char)
+                    arrayPointer,          // pointer to the first character
+                    index,                // index into the characters
+                    "char.ptr"
+                );
+
+                element = builder.CreateLoad(builder.getInt8Ty(), elementPointer, "element"); // actually load the element from the element ptr
+                return TypedValue(element, ValueKind::Char);
+            }
             break;}
         default: {
             throw std::runtime_error("Expected indexed var expression for \"" + indexedVariable.name + "[]\" to be indexing an object of type string, ptr, or array");
@@ -356,8 +416,6 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateIndexedVarExpres
     }
 
 }
-            
-
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateLength(const Expression& expression) {
     TypedValue source = generateExpression(expression);
@@ -522,6 +580,42 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateArrowExpression(
     }
 
     return TypedValue(converted, getValueKind(definition.destType));
+}
+
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateNewExpression(const NewExpression& newExpression) {
+    if (newExpression.type == "i8") {
+        return TypedValue(builder.getInt8(0), ValueKind::I8);
+    }
+    if (newExpression.type == "i16") {
+        return TypedValue(builder.getInt16(0), ValueKind::I16);
+    }
+    if (newExpression.type == "i32") {
+        return TypedValue(builder.getInt32(0), ValueKind::I32);
+    }
+    if (newExpression.type == "i64") {
+        return TypedValue(builder.getInt64(0), ValueKind::I64);
+    }
+    if (newExpression.type == "string") {
+        return generateString(std::string());
+    }
+    if (newExpression.type == "char") {
+        return TypedValue(builder.getInt8(0), ValueKind::Char);
+    }
+
+    if (newExpression.type == "float") {
+        return TypedValue(llvm::ConstantFP::get(builder.getDoubleTy(), 0.0), ValueKind::Float);
+    }
+    if (newExpression.type == "bool") {
+        return TypedValue(builder.getInt1(false), ValueKind::Bool);
+    }
+    if (newExpression.type == "ptr") {
+        return TypedValue(llvm::ConstantPointerNull::get(builder.getPtrTy()), ValueKind::Ptr);
+    }
+    if (newExpression.type == "array") {
+        return TypedValue(llvm::ConstantPointerNull::get(builder.getPtrTy()), ValueKind::Ptr);
+    }
+    throw std::runtime_error(std::string("Type '") + newExpression.type + std::string("' is unsupported for the new() function"));
+
 }
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateCallExpression(const FunctionCallExpression& call) {

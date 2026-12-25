@@ -84,19 +84,20 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
         }
         // exit(...) is implemented as returning from generated main().
         TypedValue result = generateExpression(*exit->expression);
-        if (!result->getType()->isIntegerTy()) {
+        if (!(result.value->getType()->isIntegerTy())) {
             throw std::runtime_error("exit(...) requires an integer value");
         }
 
         // The generated main returns i32, but Lumen integer expressions
         // are i64. CreateIntCast emits an instruction to convert the
         // expression to 32 bits; true requests a signed conversion.
-        result = builder.CreateIntCast(
+        result.value = builder.CreateIntCast(
             result.value,
             builder.getInt32Ty(),
             true,
             "exitcode"
         );
+        result.kind = ValueKind::I32;
 
         // CreateRet appends LLVM's "ret i32 ..." instruction. That ends
         // this block, so generate() ignores any later source statements.

@@ -87,12 +87,15 @@ private:
     std::unordered_map<std::string, ValueKind> functionReturnKinds;
     std::unordered_map<std::string, std::vector<ValueKind>> functionParameterKinds;
 
+
     bool currentBlockIsTerminated() const;
     llvm::FunctionCallee getPrintf();
     llvm::Value* createStringPointer(
         const std::string& value,
         const llvm::Twine& name
     );
+
+    TypedValue generateString(std::string value);
 
     TypedValue generateExpression(const Expression& expression);
     TypedValue generateCallExpression(const FunctionCallExpression& call);
@@ -106,7 +109,8 @@ private:
     TypedValue generateMalloc(const MallocExpression& definition);
     TypedValue generateCATS(const Expression& expression);    
     TypedValue generateLength(const Expression& expression); 
-    TypedValue generateIndexedVarExpression(const IndexedVariableExpression& indexedVariable);       
+    TypedValue generateIndexedVarExpression(const IndexedVariableExpression& indexedVariable);    
+    TypedValue generateNewExpression(const NewExpression& newExpression);   
     
     llvm::Function* declareFunction(const FunctionDecStatement& definition, std::string prefix="");
     void generateFunctionBody(const FunctionDecStatement& definition, std::string prefix="");

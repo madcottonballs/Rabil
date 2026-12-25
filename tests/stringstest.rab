@@ -1,0 +1,20 @@
+#insert "stdlib\strings.rab";
+
+let example = "hello world";
+
+// output should be "hello"
+print(example[0:5]); // expect hello
+
+let example2 = new(i32);
+let example3 = new(string);
+print(example2);
+print(example3);
+print(strings.strLength(example3));
+
+example3 = "hello world hello";
+
+let example4 = strings.replace(example3, "hello", "balls");
+print(example4); // expected output: "balls world balls"
+let example5 = strings.concat(example4, " george");
+print(example5);
+print(strings.find(example5, "george"));

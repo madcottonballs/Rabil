@@ -1,0 +1,3 @@
+#macro CODE1 0;
+
+print(CODE1);

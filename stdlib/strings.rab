@@ -15,6 +15,7 @@ def i8ToString(i8 source) -> string {
 
 }
 */
+#insert "stdlib\slice.rab";
 
 namespace strings {
     def concat(string str1, string str2) -> string {
@@ -61,4 +62,81 @@ namespace strings {
         return(true);
     }
 
+    // core is the string we are replacing data in, replacee is the data we are searching FOR to replace, replaced is what we are replacing the data WITH
+    def replace(string core, string replacee, string replaced) -> string { 
+        if strings.comp(replacee, new(string)) { 
+            print("Strings library: replacee argument in call to strings.replace() is empty");
+            return(core); // if replacee is empty, we aren't replacing anything with anything and can just return 
+        }
+
+        let i = 0; 
+        let coreSlice = new(string); 
+        let replaceeLength = strings.strLength(replacee); 
+        while i < strings.strLength(core) { 
+        // if the char we're looking at of the core happens to match the first char of replacee, we know this might be a match for the replacee 
+            if core[i] == replacee[0] {      
+                if (i + replaceeLength) <= strings.strLength(core) {  
+
+                    coreSlice = core[i:(i + replaceeLength)]; 
+                    if strings.comp(coreSlice, replacee) { 
+                        core = strings.deleteSlice(core, i, i + replaceeLength - 1); 
+                        core = strings.insert(core, replaced, i); 
+                        i += strings.strLength(replaced); 
+                        next; 
+                    } 
+                } 
+            } 
+
+            i += 1; 
+        } 
+        return(core); 
+    } 
+
+    def deleteSlice(string source, i32 start, i32 end) -> string { 
+        let lengthOfSource = strings.strLength(source); 
+        let sourceHalf1 = new(string); 
+
+        if start != 0 { 
+            sourceHalf1 = source[0:start]; 
+        } 
+        let sourceHalf2 = source[(end + 1):lengthOfSource]; 
+
+        return(strings.concat(sourceHalf1, sourceHalf2)); 
+    }     
+
+    // breaks the source string into two strings using the slice operator, then uses concat(concat(sourceHalf1, new), sourceHalf2); 
+// first char of the characters being inserted is inserted at the index, not before or after 
+// "hello\0" insert at index 2 (first L) 
+// source[0:3] == "hel" 
+    def insert(string source, string newString, i32 index) -> string { 
+        let lengthOfSource = strings.strLength(source); 
+        let sourceHalf1 = source[0:index]; 
+        let sourceHalf2 = source[index:lengthOfSource]; 
+        let processed = strings.concat(strings.concat(sourceHalf1, newString), sourceHalf2); 
+
+        return(processed); 
+    }
+
+    def find(string source, string substring) -> i32 { 
+        let lenOfSub = strings.strLength(substring); 
+        let lenOfSource = strings.strLength(source); 
+        if (lenOfSource == 0) or (lenOfSub == 0) { 
+            return(-1); // error return code 
+        } 
+
+        let sourceSlice = new(string);
+
+        loop i, lenOfSource times { 
+            if source[i] == substring[0] { 
+                if (i + lenOfSub) <= lenOfSource {  
+                    // if the char we're looking at of the core happens to match the first char of substring, we know this might be a match for the replacee 
+                    sourceSlice = source[i:(i + lenOfSub)]; 
+                    if strings.comp(sourceSlice, substring) { 
+                        return(i); 
+                    } 
+                } 
+            }
+        }
+        return(-2); // never found it error code  
+    } 
 }

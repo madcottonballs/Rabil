@@ -11,6 +11,8 @@
 - **Add format(|string|, |vec<string>|)**
 - **Add Cmd function expression**
 - **Add increment and decrement operators**
+- **Add VPTA**
+- **Add support for slice operator for string-set, array-get, array-set, ptr-get, ptr-set**
 
 ## How to compile Rabil compiler:
 

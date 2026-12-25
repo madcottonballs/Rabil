@@ -1,0 +1,46 @@
+namespace slice {
+    // functions in this module follow the naming scheme "|type being indexed|Slice|'Get' or 'Set'|"
+    def stringSliceGet(string original, i32 startIndex, i32 endIndex) -> string {
+        if (startIndex < 0) {
+            print("slice library error: startIndex is less than 0. Returned an empty string, which if not handled will cause undefined behavior");
+            return(new(string));
+        }
+        if (startIndex > endIndex) {
+            print("slice library error: startIndex is greater than endIndex. The start index must be less than or equal to end index. Returned an empty string, which if not handled will cause undefined behavior");
+            return(new(string));
+        }
+        let indexRange = endIndex - startIndex;
+        let newString = malloc(indexRange + 1); // + 1 for null terminator
+        let i = startIndex;
+        let outputIndex = 0;
+
+        while i < endIndex {
+            newString[outputIndex] = original[i];
+            outputIndex += 1;
+            i += 1;
+        }
+        newString[indexRange] = (0 -> char); // null terminator
+        return(CATS(newString));
+    }
+
+    // NOT FULLY IMPLEMENTED
+    /*
+    def arraySliceGet(array original, i32 startIndex, i32 endIndex) -> ptr {
+        if (startIndex < 0) {
+            print("slice library error: startIndex is less than 0.");
+            return(new(string));
+        }
+        if (startIndex > endIndex) {
+            print("slice library error: startIndex is greater than endIndex. The start index must be less than or equal to end index. Returned an empty string, which if not handled will cause undefined behavior");
+            return(new(string));
+        }
+        let indexRange = endIndex - startIndex;
+        let newArray = malloc(indexRange);
+        let i = startIndex;
+        while i < endIndex {
+            newArray[i] = original[i];
+            i += 1;
+        }
+        return(VPTA(newArray));
+    }*/
+}

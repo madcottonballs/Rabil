@@ -60,6 +60,7 @@ bool Parser::check(TokenType type) const {
 
 // Literals, variables and parenthesized expressions.
 std::unique_ptr<Expression> Parser::parsePrimary() {
+    // all these match(rabil_type)'s are used to translate a i32 token into an AST node representing a i32
     if (match(TokenType::Bool)) {
         const Token& token = tokens[position - 1];
         if (token.value == "true") {
@@ -158,6 +159,12 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
     if (match(TokenType::Length)) {
         return parseLengthExpression();
     }
+
+    if (match(TokenType::New)) {
+        return parseNewExpression();
+    }
+
+    // add new expression functions HERE
 
     if (match(TokenType::LeftParen)) {
         auto expression = parseAddition();
@@ -294,7 +301,7 @@ std::unique_ptr<Expression> Parser::parseCATSExpression() {
 std::unique_ptr<Expression> Parser::parseLengthExpression() { // length ( expression )
 
     if (!match(TokenType::LeftParen)) {
-        reportParserError("Expected '(' after 'Length' expression.");
+        reportParserError("Expected '(' after 'Length' keyword.");
     }
 
     auto expression = parseAddition(); // Parse the expression to be printed.
@@ -308,6 +315,27 @@ std::unique_ptr<Expression> Parser::parseLengthExpression() { // length ( expres
     );
 }
 
+std::unique_ptr<Expression> Parser::parseNewExpression() {
+    if (!match(TokenType::LeftParen)) {
+        reportParserError("Malformed New function: Expected '(' after 'New' keyword.");
+    }
+
+    std::string typeref;
+
+    if (check(TokenType::TypeRef)) {
+        typeref = advance().value;
+    } else {
+        reportParserError("Malformed New function: expected a typeRef as the argument");
+    }
+
+    if (!match(TokenType::RightParen)) {
+        reportParserError("Malformed New function: Expected ')' after 'New' expression.");
+    }
+
+    return std::make_unique<NewExpression>(
+        std::move(typeref)
+    );
+}
 
 
 std::unique_ptr<Expression> Parser::parseTypeOfExpression() {
@@ -458,6 +486,12 @@ std::unique_ptr<Expression> Parser::parseAddition() {
         advance();
         left = std::make_unique<ArrowExpression>(
             std::move(left), destinationType
+        );
+    } else if (match(TokenType::Colon)) { // expression:expression
+        auto right = parseMultiplication();
+
+        left = std::make_unique<SliceExpression>(
+            std::move(left), std::move(right)
         );
     }
 

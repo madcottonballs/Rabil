@@ -84,6 +84,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokens.emplace_back(TokenType::CATS, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "length") {
         tokens.emplace_back(TokenType::Length, tokenBeingBuilt);
+    } else if (tokenBeingBuilt == "new") {
+        tokens.emplace_back(TokenType::New, tokenBeingBuilt);
 //========================================= Operators =========================================
     } else if (tokenBeingBuilt == "->") {
         tokens.emplace_back(TokenType::Arrow, tokenBeingBuilt);
@@ -141,7 +143,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokenBeingBuilt == "float" || 
         tokenBeingBuilt == "bool" || 
         tokenBeingBuilt == "char" ||
-        tokenBeingBuilt == "ptr") 
+        tokenBeingBuilt == "ptr" ||
+        tokenBeingBuilt == "array")
         {
         tokens.emplace_back(TokenType::TypeRef, tokenBeingBuilt);
     } else {
@@ -280,10 +283,12 @@ std::string Lexer::preProcessing(std::string& source, std::vector<std::filesyste
         index = strippedSource.find(insertText); // returns npos if the substring isnt found
     }
 
-    /*
-    if (insertedSource == std::string()); { // means the entire loop was skipped because no insert statement was found
-        insertedSource = strippedSource; // skipping this entire stage of the pre-processing
-    }*/
+// ======================================= Resolve #const's =======================================
+// UNFINISHED
+
+    std::string constText = "#const";
+    index = strippedSource.find(constText); // index is the var containing the index of the first instance of insertText
+
     //std::cerr << "============================== NEW FILE =========================" << strippedSource << '\n'; // debug that prints the output of the pre processing stage
     return strippedSource;
 
@@ -308,7 +313,13 @@ std::vector<Token> Lexer::tokenize(std::string source, std::string sourceFileNam
     TokenType lastTokensType;
 
     while (position < strippedSource.length()) { // main loop
-        switch (strippedSource[position]) {
+        char current = strippedSource[position];
+        if ((inString && current != '"') || (inChar && current != '\'')) {
+            tokenBeingBuilt.push_back(current);
+            position++;
+            continue;
+        }
+        switch (current) {
             // Windows text files use CRLF line endings. Treat '\r' as a
             // separator too, so it cannot become part of an identifier token.
             case '\r':
@@ -401,6 +412,11 @@ std::vector<Token> Lexer::tokenize(std::string source, std::string sourceFileNam
                 tokenBeingBuilt.clear();
                 tokens.emplace_back(TokenType::Less, "<");
                 break;
+            case ':':
+                tokens = closePreviousToken(tokens, tokenBeingBuilt);
+                tokenBeingBuilt.clear();
+                tokens.emplace_back(TokenType::Colon, ":");
+                break;
             case '>':
                 tokens = closePreviousToken(tokens, tokenBeingBuilt);
                 tokenBeingBuilt.clear();
@@ -474,12 +490,8 @@ std::vector<Token> Lexer::tokenize(std::string source, std::string sourceFileNam
                 }
                 break;
             case ' ':
-                if (!(inString || inChar)) { // makes sure the space isn't just program text
-                    tokens = closePreviousToken(tokens, tokenBeingBuilt);
-                    tokenBeingBuilt.clear();
-                } else {
-                    tokenBeingBuilt.push_back(strippedSource[position]); // adds the space to the text being built
-                }
+                tokens = closePreviousToken(tokens, tokenBeingBuilt);
+                tokenBeingBuilt.clear();
                 break;
             default:
                 tokenBeingBuilt.push_back(strippedSource[position]); // adds the current char to the token being built
