@@ -82,10 +82,10 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokens.emplace_back(TokenType::CATS, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "CATS") {
         tokens.emplace_back(TokenType::CATS, tokenBeingBuilt);
-    } else if (tokenBeingBuilt == "length") {
-        tokens.emplace_back(TokenType::Length, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "new") {
         tokens.emplace_back(TokenType::New, tokenBeingBuilt);
+    } else if (tokenBeingBuilt == "getElementCount") {
+        tokens.emplace_back(TokenType::GetElementCount, tokenBeingBuilt);
 //========================================= Operators =========================================
     } else if (tokenBeingBuilt == "->") {
         tokens.emplace_back(TokenType::Arrow, tokenBeingBuilt);
@@ -144,7 +144,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokenBeingBuilt == "bool" || 
         tokenBeingBuilt == "char" ||
         tokenBeingBuilt == "ptr" ||
-        tokenBeingBuilt == "array")
+        tokenBeingBuilt == "array" ||
+        tokenBeingBuilt == "void")
         {
         tokens.emplace_back(TokenType::TypeRef, tokenBeingBuilt);
     } else {

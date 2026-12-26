@@ -1,0 +1,7 @@
+def example(ptr<void> foo) -> i8 {
+    return(foo[0]);
+}
+
+let foo2 = malloc(50);
+foo2[0] = 100;
+print(example(foo2));

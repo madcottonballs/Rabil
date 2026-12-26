@@ -36,6 +36,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 - string: Characters stringed together (length of text + 1 byte for null terminator)
   - Strings are stored as a ptr to a null terminated char array
 - char: A single character (1 byte)
+- void: Usually used as a placeholder, but is stored as a null singular byte.
 ### compiler-types:
 - typeRef: A reference to a type. Used for function arguments and return types.
 
@@ -54,22 +55,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
     - Defines a constant with the name specified and with the value given.
     - This is used to create constants in the current file. For example, if you have a constant called "PI" that you want to set to "3.14159", you can do this with "#const PI 3.14159;".
 
-## statements/expressions:
-
-- new(|typeRef|);
-  - Returns an empty or null instance of the type entered.
-  - Integer types return a 0.
-  - Float returns a mutable constant 0.0.
-  - Char returns a 0.
-  - String returns a string obj that is really just a ptr to a char array with the only element being a null terminator.
-  - Bool returns false.
-  - Ptr and array return null pointers. 
-- typeOf(|value|);
-  - Returns in string format the type of the value entered.
-- print(|value|);
-  - Sends the value to the terminal.
-  - Returns the length of the value in characters.
-  - Returns a negative number if printing fails.
+## statements
 - let |name| = |value|;
   - Creates a variable with the name specified and with the initial value given.
   - The type is determined by the type of the value.
@@ -80,27 +66,81 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - The new value must match the type of the variable.
 - exit(|integer|);
   - Exits the program immediantly and reports the number entered as the exit code.
-- return(|exit code|);
-  - Returns to the function caller the exit code entered.
-  - Exits a function.
+- nop;
+  - Does nothing, equivalent to pass in Python.
+## expressions
+- new(|typeRef|) -> |any|;
+  - Returns an empty or null instance of the type entered.
+  - Integer types return a 0.
+  - Float returns a mutable constant 0.0.
+  - Char returns a 0.
+  - String returns a string obj that is really just a ptr to a char array with the only element being a null terminator.
+  - Bool returns false.
+  - Ptr and array return null pointers. 
+  - Void returns a null byte of type Void.
+- typeOf(|value|) -> |string|;
+  - Returns in string format the type of the value entered.
+- print(|value|) -> |i32|;
+  - Sends the value to the terminal.
+  - Returns the length of the value in characters.
+  - Returns a negative number if printing fails.
+  - Cannot print arrays.
+- input(|integer bufferSize|) -> |string|;
+  - Pauses program execution and awaits typed input from the command line where the program is being ran.
+  - Takes an integer as an argument which specifies the maximum number of characters that can be entered.
+  - Note that that however large bufferSize is, a char array of bufferSize + 1 is allocated to store the null terminator.
+  - bufferSize must be positive and fit within an i32.
+- deref(|identifier|) -> |any|;
+  - Dereferences a pointer variable and returns the value it points to.
+  - Cannot dereference an expression. Only variables can be dereferenced.
+  - Cannot dereference arrays. If you need a ptr to a block of memory, use malloc().
+- charArrayToString(|ptr to first char in char array|) -> |string|;
+  - This function can also be called CATS() for short, and is referred to as such in the codebase as well as error messages.
+  - Importantly, this does not require the ptr to be pointing to a Rabil array containing char type. It can also be a void ptr which points to a memory block containing a null-terminated continuous sequence of characters.
+  - Converts a character array to a string.
+  - Char array must be null terminated. The pointer must point to the first character in the array.
+  - Throws an error if the input is not a character array.
+  - Could be used to, for example, convert concatenated strings to a string.
+  - This is primarily used for getting the compiler to recognize strings built char by char in memory as strings. For example, if you have a function that returns a pointer to a character array, you can use this function to get the compiler to recognize it as a string.
+  - This function generates no llvm IR code. It is purely a compiler function that is used to get the compiler to recognize a character array as a string.
+- voidPtrToArray(|ptr|, |typeRef|) -> |array|;
+  - This function can also be called VPTA.
+  - Emits no IR, instead simply compels the compiler to recognize the contents of a void pointer as an array.
+  - You have to pass the type of the new array as the second arg.
+- getElementCount(|ptr or array|) -> |i32|;
+  - Returns the number of elements (not byte count unless otherwise specified) stored in the object.
+  - For void ptr's (like those returned by malloc()), it will return the number of bytes allocated.
+  - For all other kind's of ptr's, it returns 1.
+  - Does not work on strings. Use the strings.strLength() stdlib function in the strings library.
+- malloc(|integer byteCount|) -> |ptr<void>|;
+  - Allocates byteCount number of bytes on the heap.
+  - Returns a ptr to the first byte.
+  - The ptr is considered to be of type void. So if you want to pass the result of a malloc into a function, call it ptr<void>.
+## control flow
 - def |function name|(|type| |name|) -> |return type| {}
   - Defines a function. Example: def add(i32 a, i32 b) -> i32 {}
   - Arguments must specify their type.
   - Function parameters are mutable, and are local copies of their origin data unless otherwise specified.
   - Modifications to parameter values are local-only.
-  - Strings, arrays, and pointers are NOT local copies of their origin data because their variable value is simply a ptr to a memory location. The ptr is copied into a new allocation instance, the memory block isn't.
+  - Strings, arrays, and pointers are NOT local copies of their origin data because their variable value is simply a ptr to a memory location. - The ptr is copied into a new allocation instance, the memory block isn't.
+  - To reference a ptr type in a parameter, you must specify the type the ptr points to: "ptr<TypeRef> argName".
+  - To reference an array in a parameter, you do not use the array keyword. 
+  - You write as if you're declaring a array literal, specifying type and element count. Example: "[i32 x 50] argName".
+  - Examples:
+  ```
+    def readPointer(ptr<i32> value) -> i32 {
+        return(deref(value));
+    }
+
+    def arrayFirst([i32 x 3] values) -> i32 {
+        return(values[0]);
+    }
+  ```
 - |function name|(|value|);
   - Calls a function.
-- input(|integer bufferSize|);
-  - Pauses program execution and awaits typed input from the command line where the program is being ran.
-  - Takes an integer as an argument which specifies the maximum number of characters that can be entered.
-  - Note that that however large bufferSize is, a char array of bufferSize + 1 is allocated to store the null terminator.
-  - bufferSize must be positive and fit within an i32.
 - if |Bool| { |thenBlock| } else { |elseBlock| }
   - If the Bool is true, execute the thenBlock. If not, execute the elseBlock.
   - If-Else blocks cannot be chained. There is no "else if" statement. Use nested if-else statements instead.
-- nop;
-  - Does nothing, equivalent to pass in Python.
 - while |Bool| { |block| }
   - While the Bool is true, execute the block. When the Bool is false, exit the loop.
 - loop { |block| }
@@ -144,26 +184,14 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
     ```
 - break;
   - Breaks from a loop. Can only be used in a loop.
-- deref(|identifier|);
-  - Dereferences a pointer variable and returns the value it points to.
-  - Cannot dereference an expression. Only variables can be dereferenced.
-- charArrayToString(|ptr to first char in char array|);
-  - This function can also be called CATS() for short, and is referred to as such in the codebase as well as error messages.
-  - Importantly, this does not require the ptr to be pointing to a Rabil array containing char type. It can also be a void ptr which points to a memory block containing a null-terminated continuous sequence of characters.
-  - Converts a character array to a string.
-  - Char array must be null terminated. The pointer must point to the first character in the array.
-  - Throws an error if the input is not a character array.
-  - Could be used to, for example, convert concatenated strings to a string.
-  - This is primarily used for getting the compiler to recognize strings built char by char in memory as strings. For example, if you have a function that returns a pointer to a character array, you can use this function to get the compiler to recognize it as a string.
-  - This function generates no llvm IR code. It is purely a compiler function that is used to get the compiler to recognize a character array as a string.
-- voidPtrToArray(|ptr|, |typeRef|) -> |array|;
-  - This function can also be called VPTA.
-  - Emits no IR, instead simply compels the compiler to recognize the contents of a void pointer as an array.
-  - You have to pass the type of the new array as the second arg.
 - namespace |namespace name| { |block| }
   - Creates a namespace. All functions and variables defined in the block are part of the namespace.
   - To access a function or variable in a namespace, use the syntax: |namespace name|.|function or variable name|.
   - Namespaces can be nested. For example, namespace A { namespace B { def func() -> i32 {} } } can be accessed with A.B.func().
+  - Feature inspired from C++.
+- return(|exit code|);
+  - Returns to the function caller the exit code entered.
+  - Exits a function.
 ## operators:
 
 - |value| == |value|

@@ -99,10 +99,12 @@ llvm::Function* rabil::detail::CodeGenerator::declareFunction(const FunctionDecS
     }
 
     std::vector<llvm::Type*> parameterTypes; 
-    std::vector<ValueKind> parameterKinds;
-    for (const Token& parameter : definition.paramTypes) {
-        parameterTypes.push_back(getFunctionType(parameter.value));
-        parameterKinds.push_back(getValueKind(parameter.value));
+    for (const FunctionParameterType& parameter : definition.paramTypes) {
+        if (parameter.kind == FunctionParameterKind::Scalar) {
+            parameterTypes.push_back(getFunctionType(parameter.type));
+        } else {
+            parameterTypes.push_back(builder.getPtrTy());
+        }
     }
 
     if (module->getFunction(functionName)) {
@@ -123,7 +125,7 @@ llvm::Function* rabil::detail::CodeGenerator::declareFunction(const FunctionDecS
     functionReturnKinds.emplace(
         functionName, getValueKind(definition.functionType)
     );
-    functionParameterKinds.emplace(functionName, std::move(parameterKinds));
+    functionParameterTypes.emplace(functionName, definition.paramTypes);
 
     auto parameterName = definition.paramNames.begin();
     for (llvm::Argument& argument : function->args()) {
@@ -163,9 +165,31 @@ void rabil::detail::CodeGenerator::generateFunctionBody(const FunctionDecStateme
             builder.CreateAlloca(argument.getType(), nullptr, parameterName->value);
         builder.CreateStore(&argument, slot);
         variables.emplace(parameterName->value, slot);
-        variableTypes.emplace(
-            parameterName->value, getValueKind(parameterType->value)
-        );
+        if (parameterType->kind == FunctionParameterKind::Scalar) {
+            variableTypes.emplace(
+                parameterName->value,
+                getValueKind(parameterType->type)
+            );
+        } else if (parameterType->kind == FunctionParameterKind::Pointer) {
+            variableTypes.emplace(parameterName->value, ValueKind::Ptr);
+            pointerTargetKinds.emplace(
+                parameterName->value,
+                getValueKind(parameterType->targetType)
+            );
+        } else {
+            variableTypes.emplace(parameterName->value, ValueKind::Array);
+            arrayVariables.emplace(
+                parameterName->value,
+                llvm::ArrayType::get(
+                    getFunctionType(parameterType->targetType),
+                    parameterType->arraySize
+                )
+            );
+            arrayElementKinds.emplace(
+                parameterName->value,
+                getValueKind(parameterType->targetType)
+            );
+        }
         ++parameterName;
         ++parameterType;
     }

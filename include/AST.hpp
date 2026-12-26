@@ -401,18 +401,31 @@ public:
 };
 
 
+enum class FunctionParameterKind {
+    Scalar,
+    Pointer,
+    Array
+};
+
+struct FunctionParameterType {
+    FunctionParameterKind kind;
+    std::string type;
+    std::string targetType;
+    std::uint64_t arraySize = 0;
+};
+
 class FunctionDecStatement : public Statement {
 public:
     std::string functionName;
     std::vector<Token> paramNames;
-    std::vector<Token> paramTypes;
+    std::vector<FunctionParameterType> paramTypes;
     std::string functionType;
     std::vector<std::unique_ptr<Statement>> body;
 
     FunctionDecStatement(
         std::string functionName,
         std::vector<Token> paramNames,
-        std::vector<Token> paramTypes,
+        std::vector<FunctionParameterType> paramTypes,
         std::string functionType,
         std::vector<std::unique_ptr<Statement>> body
     )
@@ -430,6 +443,8 @@ public:
     explicit ReturnStatement(std::unique_ptr<Expression> expression)
         : expression(std::move(expression)) {}
 };
+
+
 
 class BreakStatement : public Statement {
 public:
@@ -532,14 +547,14 @@ public:
         : expression(std::move(expression)) {}
 };
 
-class LengthExpression : public Expression {
+
+class getElementCountExpression : public Expression {
 public:
     std::unique_ptr<Expression> expression;
 
-    explicit LengthExpression(std::unique_ptr<Expression> expression)
+    explicit getElementCountExpression(std::unique_ptr<Expression> expression)
         : expression(std::move(expression)) {}
 };
-
 
 class CATSExpression : public Expression {
 public:

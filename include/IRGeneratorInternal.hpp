@@ -35,6 +35,10 @@ struct TypedValue {
     // kind of the value that the pointer refers to.
     ValueKind containedKind = ValueKind::I8;
 
+    // if the type is an array, this is used to know the num of elements. 
+    // If the type is a void*, this holds the num of bytes allocated.
+    llvm::Value* elementCount = nullptr;
+
     // Most LLVM values have an unambiguous scalar kind. This constructor
     // keeps existing arithmetic and LLVM builder code simple; expressions
     // whose source kind is ambiguous (ptr/string, i8/char, and arrays) use
@@ -83,9 +87,19 @@ private:
     // points to. Keep the fixed-size array type beside each array variable.
     std::unordered_map<std::string, llvm::ArrayType*> arrayVariables;
     std::unordered_map<std::string, ValueKind> arrayElementKinds;
-    std::unordered_map<std::string, ValueKind> pointerTargetKinds;
+
+    // enter the variable name and recieve the type it's pointing to
+    // this data is transferred from the original TypedValue obj into this map upon saving to a var
+    // it is then used at every var reference to reconstruct the TypedValue obj
+    std::unordered_map<std::string, ValueKind> pointerTargetKinds; 
+    // enter the variable name, as long as it's a ptr it should have an entry here and will return the element count
+    // this data is transferred from the original TypedValue obj into this map upon saving to a var
+    // it is then used at every var reference to reconstruct the TypedValue obj
+    std::unordered_map<std::string, llvm::Value*> ptrVarElemCount;
+
     std::unordered_map<std::string, ValueKind> functionReturnKinds;
-    std::unordered_map<std::string, std::vector<ValueKind>> functionParameterKinds;
+    std::unordered_map<std::string, std::vector<FunctionParameterType>>
+        functionParameterTypes;
 
 
     bool currentBlockIsTerminated() const;
@@ -108,7 +122,7 @@ private:
     TypedValue generateDeref(const DerefExpression& definition);
     TypedValue generateMalloc(const MallocExpression& definition);
     TypedValue generateCATS(const Expression& expression);    
-    TypedValue generateLength(const Expression& expression); 
+    TypedValue generateGEC(const Expression& expression); 
     TypedValue generateIndexedVarExpression(const IndexedVariableExpression& indexedVariable);    
     TypedValue generateNewExpression(const NewExpression& newExpression);   
     

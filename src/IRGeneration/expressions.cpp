@@ -134,11 +134,13 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
 
             llvm::ArrayType* llvmArrayBundle = llvm::ArrayType::get(elementType, Array->numOfElements);
 
-            return TypedValue(
+            TypedValue returnValue = TypedValue(
                 builder.CreateAlloca(llvmArrayBundle, nullptr, "arraytmp"),
                 ValueKind::Array,
                 getValueKind(Array->type)
             );
+            returnValue.elementCount = builder.getInt32(Array->numOfElements);
+            return returnValue;
         }
 
 
@@ -182,9 +184,9 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
             return generateCATS(*(cats->expression));
         }
 
-        if (const auto* length =
-                dynamic_cast<const LengthExpression*>(&expression)) {
-            return generateLength(*(length->expression));
+        if (const auto* GEC =
+                dynamic_cast<const getElementCountExpression*>(&expression)) {
+            return generateGEC(*(GEC->expression));
         }
 
 
@@ -239,15 +241,28 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
                 );
             }
             ValueKind containedKind = ValueKind::I8;
+            llvm::Value* elementCount = nullptr;
             if (kind->second == ValueKind::Array) {
-                containedKind = arrayElementKinds.at(variable->name);
+                // we dont have to check if the variable exists because it's already checked earlier in variables.find()
+                containedKind = arrayElementKinds.at(variable->name); // this is used to find the type of the elements
+                // this 3 lines are used to get the element count
+                llvm::ArrayType*& arrayType = arrayVariables.at(variable->name);
+                auto preCastElementCount = arrayType->getNumElements();
+                elementCount = builder.getInt32(preCastElementCount);
+                // together the element type and count is used to faithfully reconstruct the array obj
             } else if (kind->second == ValueKind::Ptr) {
-                const auto target = pointerTargetKinds.find(variable->name);
-                if (target != pointerTargetKinds.end()) {
-                    containedKind = target->second;
+                const auto ptrVarTypeMap = pointerTargetKinds.find(variable->name);
+                if (ptrVarTypeMap != pointerTargetKinds.end()) {
+                    containedKind = ptrVarTypeMap->second;
+                }
+                const auto ptrVarElemCountInst = ptrVarElemCount.find(variable->name);
+                if (ptrVarElemCountInst != ptrVarElemCount.end()) {
+                    elementCount = ptrVarElemCountInst->second;
                 }
             }
-            return TypedValue(loaded, kind->second, containedKind);
+            TypedValue returnValue = TypedValue(loaded, kind->second, containedKind);
+            returnValue.elementCount = elementCount;
+            return returnValue;
         }
         // remember to eventually move this to a helper function
         if (const auto* indexedVariable =
@@ -417,14 +432,14 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateIndexedVarExpres
 
 }
 
-rabil::detail::TypedValue rabil::detail::CodeGenerator::generateLength(const Expression& expression) {
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateGEC(const Expression& expression) {
     TypedValue source = generateExpression(expression);
-    
-    // UNFINISHED
 
-    // eventually this function will work only for arrays. strLength is in the stdlib
-
-    return TypedValue(source); // placeholder
+    if (source.kind == ValueKind::Array || source.kind == ValueKind::Ptr) {
+        return TypedValue(source.elementCount, ValueKind::I32);
+    } else {
+        throw std::runtime_error("getElementCount() only accepts Array's or Ptr's as an argument type");
+    }
 }
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateCATS(const Expression& expression) {
@@ -461,7 +476,9 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateMalloc(const Mal
     );    
     llvm::Value* irValueStorage = builder.CreateCall(mallocFunction, {byteCount}, "malloc.result");
 
-    return TypedValue(irValueStorage, ValueKind::Ptr, ValueKind::Void);
+    TypedValue returnValue = TypedValue(irValueStorage, ValueKind::Ptr, ValueKind::Void);
+    returnValue.elementCount = byteCount;
+    return returnValue;
 }
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateDeref(const DerefExpression& definition) {
@@ -612,8 +629,13 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateNewExpression(co
         return TypedValue(llvm::ConstantPointerNull::get(builder.getPtrTy()), ValueKind::Ptr);
     }
     if (newExpression.type == "array") {
-        return TypedValue(llvm::ConstantPointerNull::get(builder.getPtrTy()), ValueKind::Ptr);
+        return TypedValue(llvm::ConstantPointerNull::get(builder.getPtrTy()), ValueKind::Array);
     }
+    if (newExpression.type == "void") {
+        return TypedValue(builder.getInt8(0), ValueKind::Void);
+    }
+
+
     throw std::runtime_error(std::string("Type '") + newExpression.type + std::string("' is unsupported for the new() function"));
 
 }
@@ -635,14 +657,64 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateCallExpression(c
         );
     }
     std::vector<llvm::Value*> arguments;
-    const auto expectedKinds = functionParameterKinds.find(call.functionName);
+    const auto expectedTypes = functionParameterTypes.find(call.functionName);
+    if (expectedTypes == functionParameterTypes.end() ||
+        expectedTypes->second.size() != call.arguments.size()) {
+        throw std::runtime_error(
+            "missing parameter type metadata for call to '" +
+            call.functionName + "'"
+        );
+    }
+
     for (std::size_t i = 0; i < call.arguments.size(); ++i) {
         TypedValue argument = generateExpression(*call.arguments[i]);
         auto parameter = function->arg_begin();
         std::advance(parameter, static_cast<std::ptrdiff_t>(i));
-        if (argument->getType() != parameter->getType() ||
-            expectedKinds == functionParameterKinds.end() ||
-            argument.kind != expectedKinds->second.at(i)) {
+        const FunctionParameterType& expected = expectedTypes->second.at(i);
+        bool parameterMatches = false;
+
+        if (expected.kind == FunctionParameterKind::Scalar) {
+            parameterMatches =
+                argument->getType() == parameter->getType() &&
+                argument.kind == getValueKind(expected.type);
+        } else if (expected.kind == FunctionParameterKind::Pointer) {
+            parameterMatches =
+                argument->getType() == parameter->getType() &&
+                argument.kind == ValueKind::Ptr &&
+                argument.containedKind == getValueKind(expected.targetType);
+        } else {
+            parameterMatches =
+                argument->getType() == parameter->getType() &&
+                argument.kind == ValueKind::Array &&
+                argument.containedKind == getValueKind(expected.targetType);
+
+            llvm::ArrayType* actualArrayType = nullptr;
+            if (const auto* variable =
+                    dynamic_cast<const VariableExpression*>(
+                        call.arguments[i].get()
+                    )) {
+                const auto arrayType = arrayVariables.find(variable->name);
+                if (arrayType != arrayVariables.end()) {
+                    actualArrayType = arrayType->second;
+                }
+            } else if (auto* alloca =
+                           llvm::dyn_cast<llvm::AllocaInst>(argument.value)) {
+                actualArrayType = llvm::dyn_cast<llvm::ArrayType>(
+                    alloca->getAllocatedType()
+                );
+            }
+
+            const llvm::ArrayType* expectedArrayType =
+                llvm::ArrayType::get(
+                    getFunctionType(expected.targetType),
+                    expected.arraySize
+                );
+            parameterMatches =
+                parameterMatches &&
+                actualArrayType == expectedArrayType;
+        }
+
+        if (!parameterMatches) {
             throw std::runtime_error(
                 "argument type mismatch in call to '" + call.functionName + "'"
             );
@@ -680,7 +752,9 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateUnaryExpression(
                 "missing ValueKind for variable '" + variable->name + "'"
             );
         }
-        return TypedValue(slot->second, ValueKind::Ptr, kind->second);
+        TypedValue returnValue = TypedValue(slot->second, ValueKind::Ptr, kind->second);
+        returnValue.elementCount = builder.getInt32(1);
+        return returnValue;
     }
 
     // A unary expression has one child, such as the "5" in "-5".

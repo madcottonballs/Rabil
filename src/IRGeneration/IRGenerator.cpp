@@ -52,6 +52,7 @@ llvm::Type* CodeGenerator::getFunctionType(const std::string& name) {
     if (name == "array") return builder.getPtrTy();
     if (name == "bool") return builder.getInt1Ty();
     if (name == "char") return builder.getInt8Ty();
+    if (name == "void") return builder.getInt8Ty();
     throw std::runtime_error("unsupported function type '" + name + "'");
 }
 
@@ -66,6 +67,7 @@ ValueKind CodeGenerator::getValueKind(const std::string& name) const {
     if (name == "char") return ValueKind::Char;
     if (name == "ptr") return ValueKind::Ptr;
     if (name == "array") return ValueKind::Array;
+    if (name == "void") return ValueKind::Void;
     throw std::runtime_error("unsupported ValueKind '" + name + "'");
 }
 

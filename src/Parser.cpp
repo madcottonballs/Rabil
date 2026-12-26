@@ -156,15 +156,15 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
         return parseCATSExpression();
     }
 
-    if (match(TokenType::Length)) {
-        return parseLengthExpression();
-    }
-
     if (match(TokenType::New)) {
         return parseNewExpression();
     }
 
-    // add new expression functions HERE
+    if (match(TokenType::GetElementCount)) {
+        return parseGECExpression();
+    }
+
+    // add new expression functions above HERE
 
     if (match(TokenType::LeftParen)) {
         auto expression = parseAddition();
@@ -280,6 +280,20 @@ std::unique_ptr<Expression> Parser::parseDerefExpression() {
     return std::make_unique<DerefExpression>(std::move(var.value));
 }
 
+std::unique_ptr<Expression> Parser::parseGECExpression() {
+    if (!match(TokenType::LeftParen)) {
+        reportParserError("Expected '(' after 'getElementCount'.");
+    }
+
+    auto expression = parseAddition();
+
+    if (!match(TokenType::RightParen)) {
+        reportParserError("Expected ')' after 'getElementCount' expression.");
+    }
+
+    return std::make_unique<getElementCountExpression>(std::move(expression));
+}
+
 
 std::unique_ptr<Expression> Parser::parseCATSExpression() {
 
@@ -294,23 +308,6 @@ std::unique_ptr<Expression> Parser::parseCATSExpression() {
     }
 
     return std::make_unique<CATSExpression>(
-        std::move(expression)
-    );
-}
-
-std::unique_ptr<Expression> Parser::parseLengthExpression() { // length ( expression )
-
-    if (!match(TokenType::LeftParen)) {
-        reportParserError("Expected '(' after 'Length' keyword.");
-    }
-
-    auto expression = parseAddition(); // Parse the expression to be printed.
-
-    if (!match(TokenType::RightParen)) {
-        reportParserError("Expected ')' after Length expression.");
-    }
-
-    return std::make_unique<LengthExpression>(
         std::move(expression)
     );
 }
@@ -966,25 +963,88 @@ std::unique_ptr<Statement> Parser::parseFunctionDef() { // correct syntax: def I
         reportParserError("Expected '(' after identifier in function definition statement.");
     }
 
-    std::vector<Token> paramTypes;
+    std::vector<FunctionParameterType> paramTypes;
     std::vector<Token> paramNames;
 
     bool inParams = true;
 
     while (inParams) { // loop over the params, populating the types and names into the paramTypes and paramNames vectors
-        if (check(TokenType::TypeRef)) {
-            paramTypes.push_back(currentToken());
+        if (match(TokenType::LeftSquare)) {
+            if (!check(TokenType::TypeRef)) {
+                reportParserError("Expected a type reference as the array element type in a function parameter.");
+            }
+            const std::string elementType = advance().value;
+
+            if (!match(TokenType::X)) {
+                reportParserError("Expected 'x' between the array element type and element count.");
+            }
+
+            if (!check(TokenType::i32)) {
+                reportParserError("Expected an i32 element count in an array function parameter.");
+            }
+            const std::uint64_t arraySize =
+                std::stoull(currentToken().value);
             advance();
-            if (check(TokenType::Identifier)) {
-                paramNames.push_back(currentToken());       // Add current token to paramNames
-                advance();                                  // next token
-                if (!match(TokenType::Comma)) {             // if token is not a comma, we've exhuasted the list of params. if it is, loop again
-                    inParams = false;
+
+            if (!match(TokenType::RightSquare)) {
+                reportParserError("Expected ']' after an array function parameter type.");
+            }
+
+            paramTypes.push_back(FunctionParameterType{
+                FunctionParameterKind::Array,
+                "array",
+                elementType,
+                arraySize
+            });
+        } else if (check(TokenType::TypeRef)) {
+            const std::string type = advance().value;
+
+            if (type == "array") {
+                reportParserError("Array parameters must use [typeRef x i32] syntax.");
+            }
+
+            if (type == "ptr") {
+                if (!match(TokenType::Less)) {
+                    reportParserError("Expected Ptr<TypeRef> syntax in a function parameter.");
                 }
+                if (!check(TokenType::TypeRef)) {
+                    reportParserError("Expected a type reference after 'ptr<' in a function parameter.");
+                }
+                const std::string targetType = advance().value;
+
+                if (!match(TokenType::Greater)) {
+                    reportParserError("Expected Ptr<TypeRef> syntax in a function parameter.");
+                }
+
+                paramTypes.push_back(FunctionParameterType{
+                    FunctionParameterKind::Pointer,
+                    type,
+                    targetType,
+                    0
+                });
             } else {
-                reportParserError("Expected an identifier after a type reference in parameters");
+                paramTypes.push_back(FunctionParameterType{
+                    FunctionParameterKind::Scalar,
+                    type,
+                    "",
+                    0
+                });
             }
         } else {
+            inParams = false;
+        }
+
+        if (!inParams) {
+            continue;
+        }
+
+        if (!check(TokenType::Identifier)) {
+            reportParserError("Expected an identifier after a function parameter type.");
+        }
+        paramNames.push_back(currentToken());
+        advance();
+
+        if (!match(TokenType::Comma)) {
             inParams = false;
         }
     }

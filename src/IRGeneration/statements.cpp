@@ -188,6 +188,7 @@ llvm::Value* rabil::detail::CodeGenerator::generateVarDecleration(const Variable
         arrayElementKinds.emplace(declaration->name, initialValue.containedKind);
     } else if (initialValue.kind == ValueKind::Ptr) {
         pointerTargetKinds.emplace(declaration->name, initialValue.containedKind);
+        ptrVarElemCount.emplace(declaration->name, initialValue.elementCount);
     }
     return nullptr;
 }

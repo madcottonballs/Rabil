@@ -3,6 +3,8 @@
 #include <string>
 
 enum class TokenType {
+    // All entries in the enum must be capitalized
+
     // Literals and identifiers
     Identifier,
     String,
@@ -36,9 +38,9 @@ enum class TokenType {
     Break,
     Next,
     CATS,
-    Length,
     Namespace,
     New,
+    GetElementCount,
 
     // Keywords/Operators
     And,
