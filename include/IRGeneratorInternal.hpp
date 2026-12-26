@@ -28,6 +28,7 @@ namespace rabil::detail {
 // language meaning that LLVM's types cannot always distinguish (for example,
 // both a string and a user pointer have LLVM type `ptr`).
 struct TypedValue {
+public:
     llvm::Value* value;
     ValueKind kind;
 
@@ -38,6 +39,7 @@ struct TypedValue {
     // if the type is an array, this is used to know the num of elements. 
     // If the type is a void*, this holds the num of bytes allocated.
     llvm::Value* elementCount = nullptr;
+    llvm::ArrayType* arrayType = nullptr;
 
     // Most LLVM values have an unambiguous scalar kind. This constructor
     // keeps existing arithmetic and LLVM builder code simple; expressions
@@ -58,6 +60,10 @@ struct TypedValue {
     operator llvm::Value*() const { return value; }
     llvm::Value* operator->() const { return value; }
 
+    // only returns true if the kind is an, i8, i16, i32, or i64
+    bool kindIsInteger() {
+        return (kind == ValueKind::I8 || kind == ValueKind::I16 || kind == ValueKind::I32 || kind == ValueKind::I64);
+    }
 private:
     static ValueKind inferKind(llvm::Value* value) {
         llvm::Type* type = value->getType();

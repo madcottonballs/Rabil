@@ -140,6 +140,7 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
                 getValueKind(Array->type)
             );
             returnValue.elementCount = builder.getInt32(Array->numOfElements);
+            returnValue.arrayType = llvmArrayBundle;
             return returnValue;
         }
 
@@ -516,87 +517,143 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateDeref(const Dere
 }
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateArrowExpression(const ArrowExpression& definition) {
-    llvm::Value* lhs = generateExpression(*(definition.expression));
-    llvm::Value* converted = nullptr;
+    TypedValue lhs = generateExpression(*(definition.expression));
+    // converted is a intermeddiate value, sitting as the immediate return value of a cast function.
+    // Converted must be assigned to something other than nullptr during a succesful cast, otherwise the function reports a false error
+    llvm::Value* converted = nullptr; 
+    TypedValue returnValue(lhs.value, lhs.kind, lhs.containedKind);
 
-    if (lhs->getType()->isIntegerTy()) { // handles the conversions if the lhs is an int
+
+    if (lhs.kindIsInteger()) { // handles the conversions if the lhs is an int
         if (definition.destType == "i8") { // int -> i8
             converted = builder.CreateIntCast(
-            lhs,              // integer value to convert
+            lhs.value,              // integer value to convert
             builder.getInt8Ty(), // destination type
             true,               // signed conversion
             "casttmp"            // optional name for the generated instruction
             );
+            returnValue = TypedValue(converted, ValueKind::I8);
         } else if (definition.destType == "i16") { // int -> i16
             converted = builder.CreateIntCast(
-            lhs,              // integer value to convert
+            lhs.value,              // integer value to convert
             builder.getInt16Ty(), // destination type
             true,               // signed conversion
             "casttmp"            // optional name for the generated instruction
             );
+            returnValue = TypedValue(converted, ValueKind::I16);
         } else if (definition.destType == "i32") { // int -> i32
             converted = builder.CreateIntCast(
-            lhs,              // integer value to convert
+            lhs.value,              // integer value to convert
             builder.getInt32Ty(), // destination type
             true,               // signed conversion
             "casttmp"            // optional name for the generated instruction
             );
+            returnValue = TypedValue(converted, ValueKind::I32);
         } else if (definition.destType == "i64") { // int -> i64
             converted = builder.CreateIntCast(
-            lhs,              // integer value to convert
+            lhs.value,              // integer value to convert
             builder.getInt64Ty(), // destination type
             true,               // signed conversion
             "casttmp"            // optional name for the generated instruction
             );
+            returnValue = TypedValue(converted, ValueKind::I64);
         } else if (definition.destType == "float") { // int -> float
-            converted = builder.CreateSIToFP(lhs, builder.getDoubleTy());
+            converted = builder.CreateSIToFP(lhs.value, builder.getDoubleTy());
+            returnValue = TypedValue(converted, ValueKind::Float);
         } else if (definition.destType == "bool") { // int -> bool
             // because there is no direct conversion natively, it essentially runs "lhs != 0"
-            converted = builder.CreateICmpNE(lhs, llvm::ConstantInt::get(lhs->getType(), 0));
+            converted = builder.CreateICmpNE(lhs.value, llvm::ConstantInt::get(lhs.value->getType(), 0));
+            returnValue = TypedValue(converted, ValueKind::Bool);
         } else if (definition.destType == "char") { // int -> char
             converted = builder.CreateIntCast(
-            lhs,              // integer value to convert
+            lhs.value,              // integer value to convert
             builder.getInt8Ty(), // destination type
             true,               // signed conversion
             "casttmp"            // optional name for the generated instruction
             );
+            returnValue = TypedValue(converted, ValueKind::Char);
+        } else if (definition.destType == "ptr") {
+            converted = builder.CreateIntToPtr(lhs.value, builder.getPtrTy(), "integer.as.ptr");
+            returnValue = TypedValue(converted, ValueKind::Ptr);
+            returnValue.containedKind = ValueKind::Void;
+            returnValue.elementCount = builder.getInt32(1);
         }
-    } else if (lhs->getType()->isFloatingPointTy()) { // handles the conversions if the lhs is a float
+    } else if (lhs.kind == ValueKind::Float) { // handles the conversions if the lhs is a float
         if (definition.destType == "i8") { // float -> i8
-            converted = builder.CreateFPToSI(lhs, builder.getInt8Ty());
+            converted = builder.CreateFPToSI(lhs.value, builder.getInt8Ty());
         } else if (definition.destType == "i16") { // float -> i16
-            converted = builder.CreateFPToSI(lhs, builder.getInt16Ty());
+            converted = builder.CreateFPToSI(lhs.value, builder.getInt16Ty());
         } else if (definition.destType == "i32") { // float -> i32
-            converted = builder.CreateFPToSI(lhs, builder.getInt32Ty());
+            converted = builder.CreateFPToSI(lhs.value, builder.getInt32Ty());
         } else if (definition.destType == "i64") { // float -> i64
-            converted = builder.CreateFPToSI(lhs, builder.getInt64Ty());
+            converted = builder.CreateFPToSI(lhs.value, builder.getInt64Ty());
         } else if (definition.destType == "float") { // float -> float
-            converted = lhs;
+            converted = lhs.value;
         } else if (definition.destType == "bool") { // float -> bool
             // because there is no direct conversion natively, it essentially runs "lhs != 0.0"
-            converted = builder.CreateFCmpONE(lhs, llvm::ConstantFP::get(lhs->getType(), 0.0));
+            converted = builder.CreateFCmpONE(lhs.value, llvm::ConstantFP::get(lhs.value->getType(), 0.0));
         }
-    } else if (lhs->getType()->isIntegerTy(1)) { // handles the conversions if the lhs is a bool
+    } else if (lhs.kind == ValueKind::Bool) { // handles the conversions if the lhs is a bool
         if (definition.destType == "i8") { // bool -> i8
-            converted = builder.CreateIntCast(lhs, builder.getInt1Ty(), true, "casttmp");
+            converted = builder.CreateIntCast(lhs.value, builder.getInt1Ty(), true, "casttmp");
+            returnValue = TypedValue(converted, ValueKind::I8);
         } else if (definition.destType == "i16") { // bool -> i16
-            converted = builder.CreateIntCast(lhs, builder.getInt1Ty(), true, "casttmp");
+            converted = builder.CreateIntCast(lhs.value, builder.getInt1Ty(), true, "casttmp");
+            returnValue = TypedValue(converted, ValueKind::I16);
         } else if (definition.destType == "i32") { // bool -> i32
-            converted = builder.CreateIntCast(lhs, builder.getInt1Ty(), true, "casttmp");
+            converted = builder.CreateIntCast(lhs.value, builder.getInt1Ty(), true, "casttmp");
+            returnValue = TypedValue(converted, ValueKind::I32);
         } else if (definition.destType == "i64") { // bool -> i64
-            converted = builder.CreateIntCast(lhs, builder.getInt1Ty(), true, "casttmp");
+            converted = builder.CreateIntCast(lhs.value, builder.getInt1Ty(), true, "casttmp");
+            returnValue = TypedValue(converted, ValueKind::I64);
         } else if (definition.destType == "float") { // bool -> float
-            converted = builder.CreateSIToFP(lhs, builder.getDoubleTy());
+            converted = builder.CreateSIToFP(lhs.value, builder.getDoubleTy());
+            returnValue = TypedValue(converted, ValueKind::Float);
         } else if (definition.destType == "bool") { // bool -> bool
-            converted = lhs;
+            converted = lhs.value;
+            returnValue = TypedValue(converted, ValueKind::Bool);
+        }
+    } else if (lhs.kind == ValueKind::Ptr) { // handles the conversions if the lhs is a ptr
+        if (lhs.containedKind != ValueKind::Void) {
+            throw std::runtime_error("Only void pointers can be cast to a new type.");
+        }
+
+        if (definition.destType == "string") {
+            converted = lhs.value;
+            returnValue = TypedValue(converted, ValueKind::String);
+        } else if (definition.destType == "i8") {
+            llvm::Value* converted = builder.CreateLoad(builder.getInt8Ty(), lhs.value, "casttmp");
+            returnValue = TypedValue(converted, ValueKind::I8);
+        } else if (definition.destType == "i16") {
+            llvm::Value* converted = builder.CreateLoad(builder.getInt16Ty(), lhs.value, "casttmp");
+            returnValue = TypedValue(converted, ValueKind::I16);
+        } else if (definition.destType == "i32") {
+            llvm::Value* converted = builder.CreateLoad(builder.getInt32Ty(), lhs.value, "casttmp");
+            returnValue = TypedValue(converted, ValueKind::I32);
+        } else if (definition.destType == "i64") {
+            llvm::Value* converted = builder.CreateLoad(builder.getInt64Ty(), lhs.value, "casttmp");
+            returnValue = TypedValue(converted, ValueKind::I64);
+        } else if (definition.destType == "char") {
+            llvm::Value* converted = builder.CreateLoad(builder.getInt8Ty(), lhs.value, "casttmp");
+            returnValue = TypedValue(converted, ValueKind::Char);
+        } else if (definition.destType == "bool") {
+            llvm::Value* converted = builder.CreateLoad(builder.getInt1Ty(), lhs.value, "casttmp");
+            returnValue = TypedValue(converted, ValueKind::Bool);
+        } else if (definition.destType == "array") {
+            converted = lhs.value;
+            returnValue = TypedValue(converted, ValueKind::Array, getValueKind(definition.arrayElemType));
+            returnValue.elementCount = builder.getInt32(definition.numOfElements);
+            returnValue.arrayType = llvm::ArrayType::get(
+                getFunctionType(definition.arrayElemType),
+                definition.numOfElements
+            );
         }
     }
 
     if (converted == nullptr) {
         throw std::runtime_error("Type casting unsuccesful");
     }
-
-    return TypedValue(converted, getValueKind(definition.destType));
+    return returnValue;
 }
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateNewExpression(const NewExpression& newExpression) {

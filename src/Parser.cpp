@@ -1,5 +1,6 @@
 
 #include "Parser.hpp"
+#include "IRGeneratorInternal.hpp"
 
 #include <utility>
 #include <iostream>
@@ -352,6 +353,7 @@ std::unique_ptr<Expression> Parser::parseTypeOfExpression() {
 std::unique_ptr<Expression> Parser::parseArrowExpression() { // [expression] -> [TypeRef]
 
     auto expression = parseAddition(); // parse the expression
+    
 
     if (!match(TokenType::Arrow)) {
         reportParserError("Expected arrow operator between expression and a TypeRef");
@@ -361,11 +363,36 @@ std::unique_ptr<Expression> Parser::parseArrowExpression() { // [expression] -> 
         reportParserError("Expected TypeRef after arrow operator");
     }
     const std::string destinationType = currentToken().value;
+    std::string arrayElemType;
+    std::uint64_t numOfElements = 0;
 
     advance(); // consume typeRef
 
+    if (destinationType == "array") { // then we expect the token stream to look like (expression -> array[typeRef x i32]) 
+        if (!match(TokenType::LeftSquare)) {
+            reportParserError("Expected cast syntax to be: expression -> array[typeRef x i32], instead could not find opening square bracket.");
+        }
+        if (!check(TokenType::TypeRef)) {
+            reportParserError("Expected cast syntax to be: expression -> array[typeRef x i32], instead could not find opening square bracket.");
+        }
+        arrayElemType = advance().value;
+
+        if (!match(TokenType::X)) {
+            reportParserError("Expected cast syntax to be: expression -> array[typeRef x i32], instead could not find the x in the array type and size specification.");
+        }
+
+        if (!check(TokenType::i32)) {
+            reportParserError("Expected cast syntax to be: expression -> array[typeRef x i32], instead could not find i32 literal.");
+        }
+        numOfElements = std::stoull(advance().value);
+
+        if (!match(TokenType::RightSquare)) {
+            reportParserError("Expected cast syntax to be: expression -> array[typeRef x i32], instead could not find closing square bracket.");
+        }
+    }
+
     return std::make_unique<ArrowExpression>(
-        std::move(expression), destinationType
+        std::move(expression), destinationType, std::move(arrayElemType), std::move(numOfElements)
     );
 }
 
@@ -480,9 +507,37 @@ std::unique_ptr<Expression> Parser::parseAddition() {
             reportParserError("Expected TypeRef after arrow operator");
         }
         const std::string destinationType = currentToken().value;
+        std::string arrayElemType;
+        std::uint64_t numOfElements = 0;
         advance();
+
+        if (destinationType == "array") {
+            if (!match(TokenType::LeftSquare)) {
+                reportParserError("Expected '[' after array cast type.");
+            }
+            if (!check(TokenType::TypeRef)) {
+                reportParserError("Expected a type reference for array cast elements.");
+            }
+            arrayElemType = advance().value;
+
+            if (!match(TokenType::X)) {
+                reportParserError("Expected 'x' in array cast type.");
+            }
+            if (!check(TokenType::i32)) {
+                reportParserError("Expected an i32 element count in array cast type.");
+            }
+            numOfElements = std::stoull(advance().value);
+
+            if (!match(TokenType::RightSquare)) {
+                reportParserError("Expected ']' after array cast type.");
+            }
+        }
+
         left = std::make_unique<ArrowExpression>(
-            std::move(left), destinationType
+            std::move(left),
+            destinationType,
+            std::move(arrayElemType),
+            numOfElements
         );
     } else if (match(TokenType::Colon)) { // expression:expression
         auto right = parseMultiplication();

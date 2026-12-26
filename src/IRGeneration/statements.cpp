@@ -186,6 +186,17 @@ llvm::Value* rabil::detail::CodeGenerator::generateVarDecleration(const Variable
         }
         arrayVariables.emplace(declaration->name, arrayType);
         arrayElementKinds.emplace(declaration->name, initialValue.containedKind);
+    } else if (initialValue.kind == ValueKind::Array) {
+        if (!initialValue.arrayType) {
+            throw std::runtime_error(
+                "array cast did not provide an LLVM array type"
+            );
+        }
+        arrayVariables.emplace(declaration->name, initialValue.arrayType);
+        arrayElementKinds.emplace(
+            declaration->name,
+            initialValue.containedKind
+        );
     } else if (initialValue.kind == ValueKind::Ptr) {
         pointerTargetKinds.emplace(declaration->name, initialValue.containedKind);
         ptrVarElemCount.emplace(declaration->name, initialValue.elementCount);

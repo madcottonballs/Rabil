@@ -103,6 +103,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - Could be used to, for example, convert concatenated strings to a string.
   - This is primarily used for getting the compiler to recognize strings built char by char in memory as strings. For example, if you have a function that returns a pointer to a character array, you can use this function to get the compiler to recognize it as a string.
   - This function generates no llvm IR code. It is purely a compiler function that is used to get the compiler to recognize a character array as a string.
+  - Casting a void ptr to a string also accomplishes this task. This function is a remnant from before that feature was available.
 - voidPtrToArray(|ptr|, |typeRef|) -> |array|;
   - This function can also be called VPTA.
   - Emits no IR, instead simply compels the compiler to recognize the contents of a void pointer as an array.
@@ -116,6 +117,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - Allocates byteCount number of bytes on the heap.
   - Returns a ptr to the first byte.
   - The ptr is considered to be of type void. So if you want to pass the result of a malloc into a function, call it ptr<void>.
+  - Feature inspired by C.
 ## control flow
 - def |function name|(|type| |name|) -> |return type| {}
   - Defines a function. Example: def add(i32 a, i32 b) -> i32 {}
@@ -233,20 +235,33 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 - |variable| /= |numeric value|;
   - Divides the variable by the numeric value. Types must match.
 - |numeric value| -> |typeRef|;
-  - Converts the numeric value to the type specified by the typeRef.
+  - Converts the value to the type specified by the typeRef.
+
   - Throws an error if the conversion is not possible.
   - Chars are considered numeric values (i8). For example, 'a' -> i32 would convert the character 'a' to its ASCII value of 97.
 
   - If the source numeric value is a smaller bit width than the destination type, the value is sign-extended to fit the destination type. For example. i8 -> i16 loses no data.
   - If the source numeric value is a larger bit width than the destination type, the value is truncated to fit the destination type. For example i16 -> i8 loses data if the value is larger than 127 or smaller than -128.
 
-  - Does not work with strings. Int to string conversions will be added to the stringlib library in the future. Only numeric types supported.
+  - Does not work with strings. Int to string conversions will be added to the stringlib library in the future.
 
   - Integer -> bool converts 0 to false and any other integer to true.
+
+  - Integer -> ptr makes the compiler consider the value in the int to be an address. The type the ptr points to is considered to be void. The element count is considered to be 1.
 
   - Float -> int truncates the decimal portion of the float and converts it to an integer. For example, 3.14 -> 3. For negative floats, -3.74 -> -3.
 
   - Float -> bool converts 0.0 to false and any other float to true.
+
+  - Ptr<void> -> string compels the compiler to treat the block of memory as a null-terminated char array, and re-assigns the type of the ptr to be a string. Emits no IR.
+
+  - Ptr<void> -> integer compels the compiler to treat however many bytes large the destination integer type as a number.
+
+  - Ptr<void> -> char compels the compiler to treat the first byte the ptr points to as a char.
+
+  - Ptr<void> -> bool compels the compiler to treat the first byte the ptr points to as a bool. 0 == False, 1 == True.
+
+  - Ptr<void> -> array[typeRef x integerSize] compels the compiler to treat the memory block the ptr points to as a array of specified type and size. 
 - |numeric| % |numeric|
   - Returns the remainder of the left numeric value divided by the right numeric value.
   - Throws an error if the types are mismatched.

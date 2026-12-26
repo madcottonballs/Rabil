@@ -593,9 +593,17 @@ class ArrowExpression : public Expression {
 public:
     std::unique_ptr<Expression> expression;
     std::string destType;
+    // these fields are only used when the dest type is an array. These specify the array type and size
+    std::string arrayElemType;
+    std::uint64_t numOfElements;
 
-    explicit ArrowExpression(std::unique_ptr<Expression> expression, std::string destType)
-        : expression(std::move(expression)), destType(std::move(destType)) {}
+    explicit ArrowExpression(
+        std::unique_ptr<Expression> expression,
+        std::string destType,
+        std::string arrayElemType = "",
+        std::uint64_t numOfElements = 0
+    )
+        : expression(std::move(expression)), destType(std::move(destType)), arrayElemType(std::move(arrayElemType)), numOfElements(std::move(numOfElements)) {}
 };
 
 class SliceExpression : public Expression {

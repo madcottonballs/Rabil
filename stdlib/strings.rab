@@ -34,7 +34,7 @@ namespace strings {
         }
         newString[combinedLength] = (0 -> char);
 
-        let returnValue = CATS(newString);
+        let returnValue = newString -> string;
         return(returnValue);
     }
 

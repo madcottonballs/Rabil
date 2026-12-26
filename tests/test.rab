@@ -3,5 +3,11 @@ def example(ptr<void> foo) -> i8 {
 }
 
 let foo2 = malloc(50);
-foo2[0] = 100;
-print(example(foo2));
+foo2[0] = 10000;
+print(example(foo2)); // 100
+
+
+foo2[2] = 15000;
+let foo3 = foo2 -> array[i16 x 2];
+print(typeOf(foo3));                // array
+print(getElementCount(foo3));       // 3
