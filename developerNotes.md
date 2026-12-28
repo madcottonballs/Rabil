@@ -11,6 +11,7 @@
 - **Add Cmd function expression**
 - **Add increment and decrement operators**
 - **Add support for slice operator for string-set, array-get, array-set, ptr-get, ptr-set**
+- **Need to test enum's within namespaces**
 
 ## How to compile Rabil compiler:
 

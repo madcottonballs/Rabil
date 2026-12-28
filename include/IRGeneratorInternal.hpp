@@ -148,6 +148,7 @@ private:
     llvm::Value* generateBreak(const BreakStatement* breakStatement, llvm::BasicBlock* breakJump);
     llvm::Value* generateNext(const NextStatement* nextStatement, llvm::BasicBlock* nextJump); 
     std::string generateNamespace(const NamespaceStatement& definition, std::string originalNamespace);
+    llvm::Value* generateOpenStatement(const OpenStatement* definition);
 
     llvm::Type* getFunctionType(const std::string& name);
     ValueKind getValueKind(const std::string& name) const;

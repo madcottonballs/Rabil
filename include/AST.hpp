@@ -370,7 +370,25 @@ public:
 };
 
 
+class OpenStatement : public Statement {
+public:
+    // path and mode have to be expressions instead of strings because the parser needs to accept either string literals or string variables
+    std::unique_ptr<Expression> path;
+    std::unique_ptr<Expression> mode;
+    std::string varName;
+    std::vector<std::unique_ptr<Statement>> body;
 
+    OpenStatement(
+        std::unique_ptr<Expression> path,
+        std::unique_ptr<Expression> mode,
+        std::string varName,
+        std::vector<std::unique_ptr<Statement>> body
+    )
+    : path(std::move(path)),
+      mode(std::move(mode)),
+      varName(std::move(varName)),
+      body(std::move(body)) {}
+};
 
 // Represents a print statement.
 //

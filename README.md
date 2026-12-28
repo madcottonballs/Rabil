@@ -67,7 +67,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 - exit(|integer|);
   - Exits the program immediantly and reports the number entered as the exit code.
 - nop;
-  - Does nothing, equivalent to pass in Python.
+  - Does nothing, equivalent to pass in Python. Emits no IR.
 ## expressions
 - new(|typeRef|) -> |any|;
   - Returns an empty or null instance of the type entered.
@@ -118,7 +118,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - Returns a ptr to the first byte.
   - The ptr is considered to be of type void. So if you want to pass the result of a malloc into a function, call it ptr<void>.
   - Feature inspired by C.
-## control flow
+## control flow statements
 - def |function name|(|type| |name|) -> |return type| {}
   - Defines a function. Example: def add(i32 a, i32 b) -> i32 {}
   - Arguments must specify their type.
@@ -202,10 +202,12 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - If you interrupt the flow of automatically assigned values by assigning a value, the next field will be +1 the previous automatically assigned field.
   - Values of each field is stored as a constant, meaning 
   - when referenced they don't require generating IR to load the variable out of memory because the compiler knows the value of the enum field.
+  - Enum's are a zero-cost abstraction.
   - Fields can be accessed by writing the name of the enum followed by a dot followed by the field name.
   - Enums cannot be referenced before their assignment. Keep enum declerations at the top of files.
   - Example:
-    ``` enum example {
+    ``` 
+    enum example {
       FOO,          // automatically assigned 0
       BAR,          // automatically assigned 1
       FOOBAR = 20,  // assigned 20
@@ -214,6 +216,30 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 
     let userAge = example.FOO; // generates IR that moves a 0 constant into a newly allocated userAge
     ``` 
+## file I/O
+- open(|string fileName|, |string mode|) as |identifier fileVar| { |block| }
+  - Within the block, you can perform file I/O on the file.
+  - Once the block closes, the file automatically closes.
+  - Inspired by Python, uses C stdlib under the hood.
+  - Opens a file for reading, writing, or appending.
+  - File name is relative to the working directory.
+  - Creates a variable of type ptr<void> which points to a C stdlib FILE object. It's assgiend element count is 1. Do not attempt to interact with the variable other than passing it around file I/O functions within the block. Not a pointer to the file buffer.
+  - File I/O functions do not check if the file is open in a mode in which the specific function is supported. It is the user's resposibility to only user supported functions.
+  - A break statement in the block will also close the file. A next statement in the block will jump back to the first line of the open block.
+  - Supported text modes are:
+    - "r" - Read an existing file.
+    - "w" - Write; replace existing file contents (truncate) or create file.
+    - "a" - Append to end of existing file, create if neccesary.
+    - "r+" - Read and write an existing file. Does not create a new file. Does not erase file contents.
+    - "w+" - Read and write, create file if neccesary, or truncate. Erases existing contents.
+    - "a+" - Read and append, create if neccesary. Preserves existing contents. Writes go to end of file.
+  - Supported binary modes are:
+    - "rb" - Read an existing binary file.
+    - "wb" - Write binary; replace existing file contents (truncate) or create file.
+    - "ab" - Append binary to end of existing file, create if neccesary.
+    - "rb+" - Read and write an existing binary file. Does not create a new file. Does not erase file contents.
+    - "wb+" - Read and write binary, create file if neccesary, or truncate. Erases existing contents.
+    - "ab+" - Read and append binary, create if neccesary. Preserves existing contents. Writes go to end of file.
 ## operators:
 
 - |value| == |value|

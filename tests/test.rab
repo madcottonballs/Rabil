@@ -1,19 +1,4 @@
-enum Opcode {
-    NOP,
-    ADD,
-    SUB
+open("example.txt", "r") as ex {
+    //print(read(ex));
+    nop;
 }
-
-let currentInstOpcode = Opcode.ADD;
-
-if currentInstOpcode == Opcode.NOP {
-    print("Current instruction is NOP");
-}
-if currentInstOpcode == Opcode.ADD {
-    print("Current instruction is ADD");
-}
-if currentInstOpcode == Opcode.SUB {
-    print("Current instruction is SUB");
-}
-
-// expected output: Current instruction is ADD

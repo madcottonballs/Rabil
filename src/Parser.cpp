@@ -669,6 +669,10 @@ std::unique_ptr<Statement> Parser::parseStatement() {
         return parseEnumStatement();
     }
 
+    if (check(TokenType::Open)) {
+        return parseOpenStatement();
+    }
+
     
     // Otherwise, treat it as an expression statement.
     auto expression = parseAddition();
@@ -1097,7 +1101,7 @@ std::vector<std::unique_ptr<Statement>> Parser::helper_FindClosingCurly() {
     int nested = 1;
     while (true) {
         if (position >= tokens.size()) {
-            reportParserError("Expected '}' after body for a control flow statement.");
+            reportParserError("Expected '}' after body for a control flow or open statement.");
         }
         if (check(TokenType::LeftCurly)) {
             nested++;
@@ -1333,6 +1337,49 @@ std::unique_ptr<Statement> Parser::parseNextStatement() { // correct syntax: nex
     return std::make_unique<NextStatement>(); 
 }
 
+std::unique_ptr<Statement> Parser::parseOpenStatement() { // open ( string_Filename , string_mode ) as identifier_varName { Body }
+    advance(); // consume open
+
+    if (!match(TokenType::LeftParen)) {
+        reportParserError("Could not find opening parenthesis in open(fileName, mode) as var { block } function.");
+    }
+
+    auto fileName = parseAddition(); // Parse the expression
+
+    if (!match(TokenType::Comma)) {
+        reportParserError("Could not find comma in open(fileName, mode) as var { block } function. Possibly only one argument was given.");
+    }
+
+    auto mode = parseAddition(); // Parse the expression
+
+    if (!match(TokenType::RightParen)) {
+        reportParserError("Could not find closing parenthesis in open(fileName, mode) as var { block } function.");
+    }
+
+    if (!match(TokenType::As)) {
+        reportParserError("Could not find \"as\" keyword in open(fileName, mode) as var { block } function.");
+    }
+
+    if (!check(TokenType::Identifier)) {
+        reportParserError("Could not find var name in open(fileName, mode) as var { block } function.");
+    }
+
+    std::string varName = advance().value;
+
+    if (!match(TokenType::LeftCurly)) {
+        reportParserError("Could not find opening curly bracket in open(fileName, mode) as var { block } function.");
+    }
+
+    auto body = helper_FindClosingCurly();
+
+    return std::make_unique<OpenStatement>(
+        std::move(fileName),
+        std::move(mode),
+        std::move(varName),
+        std::move(body)
+    );
+
+}
 
 // ---------------- PROGRAM PARSING ----------------
 

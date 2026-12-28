@@ -42,6 +42,8 @@ enum class TokenType {
     New,
     GetElementCount,
     Enum,
+    Open,
+    As,
 
     // Keywords/Operators
     And,

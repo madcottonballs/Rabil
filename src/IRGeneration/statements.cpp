@@ -136,6 +136,13 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
         return generateSpecifiedLoop(specifiedLoopStatement);
     }
 
+    if (const auto* openStatement = dynamic_cast<const OpenStatement*>(&statement)) {
+        return generateOpenStatement(openStatement);
+    }
+
+
+    // add new functions above HERE
+
     if (const auto* expression =
             dynamic_cast<const ExpressionStatement*>(&statement)) {
             // A standalone expression like "2 + 3;" has no visible result.
@@ -149,6 +156,106 @@ llvm::Value* rabil::detail::CodeGenerator::generateStatement(const Statement& st
     throw std::runtime_error("unsupported statement in statements processing of LLVM IR generator stage of front end compilation");
 }
 
+llvm::Value* rabil::detail::CodeGenerator::generateOpenStatement(const OpenStatement* definition) {
+    TypedValue path = generateExpression(*definition->path);
+    TypedValue mode = generateExpression(*definition->mode);
+
+    if (path.kind != ValueKind::String) {
+        throw std::runtime_error("Path argument in open statement expected to be a string, but it wasn't.");
+    }
+
+    if (mode.kind != ValueKind::String) {
+        throw std::runtime_error("Mode argument in open statement expected to be a string, but it wasn't.");
+    }
+
+    // declares the fopen function
+    llvm::FunctionCallee fopenFn =
+        module->getOrInsertFunction(
+            "fopen",
+            llvm::FunctionType::get(
+                builder.getPtrTy(),       // FILE*
+                {
+                    builder.getPtrTy(),   // const char* filename
+                    builder.getPtrTy()    // const char* mode
+                },
+                false                     // not variadic
+            )
+        );
+
+    // calls the fopen function
+    llvm::Value* file = // file is a ptr<void> that needs to be assigned to the new variable
+        builder.CreateCall(
+            fopenFn,
+            {
+                path.value,
+                mode.value
+            },
+            "file"
+        );        
+
+    // this checks if the var name the user entered is valid
+    if (variables.find(definition->varName) != variables.end()) {
+        throw std::runtime_error(
+            "variable '" + definition->varName + "' is already declared"
+        );
+    }
+
+//  CREATING THE VARIABLE
+
+    llvm::AllocaInst* slot = builder.CreateAlloca(file->getType(), nullptr, definition->varName); // allocates space for the ptr var
+    builder.CreateStore(file, slot); // stores the file ptr at the variable location
+    
+    // update the variable metadata to keep track of this new variable
+    variables.emplace(definition->varName, slot); // saves variable's storage location
+    variableTypes.emplace(definition->varName, ValueKind::Ptr); // saves the variable type
+    pointerTargetKinds.emplace(definition->varName, ValueKind::Void); // saves the type the ptr variable points to
+    ptrVarElemCount.emplace(definition->varName, builder.getInt32(1)); // saves the number of elements the ptr variable has
+
+//  GENERATING BODY STATEMENTS
+
+    llvm::Function* currentFunction = builder.GetInsertBlock()->getParent();
+
+    llvm::BasicBlock* bodyBlock = llvm::BasicBlock::Create(context, "openStatementBody", currentFunction);
+    llvm::BasicBlock* exitBlock = llvm::BasicBlock::Create(context, "openStatementExit", currentFunction);
+
+    builder.CreateBr(bodyBlock);
+
+    builder.SetInsertPoint(bodyBlock);
+    for (const auto& statement : definition->body) {
+        if (currentBlockIsTerminated()) {
+            break;
+        }
+        generateStatement(*statement, exitBlock, bodyBlock);
+    }
+
+    builder.CreateBr(exitBlock);
+    builder.SetInsertPoint(exitBlock);
+
+//  GENERATING EXIT STATEMENTS (close the file)
+
+    // declares the fclose function
+    llvm::FunctionCallee fcloseFn =
+        module->getOrInsertFunction(
+            "fclose",
+            llvm::FunctionType::get(
+                builder.getInt32Ty(),       // int returnValue
+                {
+                    builder.getPtrTy()   // FILE fileObj
+                },
+                false                     // not variadic
+            )
+        );
+
+    // calls the fclose function
+    llvm::Value* returnValue = // file is a ptr<void> that needs to be assigned to the new variable
+        builder.CreateCall(
+            fcloseFn,
+            {file},
+            "closeReturnValue"
+        );        
+    
+    return returnValue;
+}
 
 llvm::Value* rabil::detail::CodeGenerator::generateVarDecleration(const VariableDeclaration* declaration) {
     // A repeated declaration would make it unclear which value a
