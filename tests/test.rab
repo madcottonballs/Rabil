@@ -1,4 +1,9 @@
-let contents = "it worked";
-open("example.txt", "w") as ex {
+let contents = [i8 x 4];
+contents[0] = 104 -> i8;
+contents[1] = 10 -> i8;
+contents[2] = 105 -> i8;
+contents[3] = 10 -> i8;
+
+open("example.txt", "wb") as ex {
     write(ex, contents);
 }

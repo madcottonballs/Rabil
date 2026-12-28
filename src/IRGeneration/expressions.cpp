@@ -308,34 +308,92 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateWriteExpression(
         throw std::runtime_error("Expected file parameter in write expression to be a void ptr.");
     }
 
-    if (data.kind != ValueKind::String) {
-        throw std::runtime_error("Write() currently only supports writing strings. Data paramter was of a type that's not string.");
+    bool dataIsString = data.kind == ValueKind::String;
+    bool dataIsVoidPtr = data.kind == ValueKind::Ptr && data.containedKind == ValueKind::Void;
+    bool dataIsByteArray = data.kind == ValueKind::Array && data.containedKind == ValueKind::I8;
+
+    if (!(dataIsString || dataIsVoidPtr || dataIsByteArray)) {
+        throw std::runtime_error("Write() only supports writing strings, void ptr's, or i8 arrays. Data paramter was of a type that's not supported.");
     }
 
-    // declares the fopen function
-    llvm::FunctionCallee fprintfFn =
-        module->getOrInsertFunction(
-            "fprintf",
-            llvm::FunctionType::get(
-                builder.getInt32Ty(),       // int
-                {
-                    builder.getPtrTy(),   // FILE* file
-                    builder.getPtrTy()    // const char* data
-                },
-                false                     // not variadic
-            )
-        );
+    llvm::Value* returnValue;
 
-    // calls the fopen function
-    llvm::Value* returnValue =
-        builder.CreateCall(
-            fprintfFn,
-            {
-                file.value,
-                data.value
-            },
-            "write.result"
-        );        
+    unsigned bitWidth = module->getDataLayout().getPointerSizeInBits(0);
+    llvm::IntegerType* size_t_type = llvm::IntegerType::get(context, bitWidth); // size_t_type is used for when data is a void ptr or a byte array
+
+
+    if (dataIsString) {
+        // declares the fopen function
+        llvm::FunctionCallee fprintfFn =
+            module->getOrInsertFunction(
+                "fprintf",
+                llvm::FunctionType::get(
+                    builder.getInt32Ty(),       // int
+                    {
+                        builder.getPtrTy(),   // FILE* file
+                        builder.getPtrTy()    // const char* data
+                    },
+                    false                     // not variadic
+                )
+            );
+
+        // calls the fopen function
+        returnValue =
+            builder.CreateCall(
+                fprintfFn,
+                {
+                    file.value,
+                    data.value
+                },
+                "write.result"
+            );        
+    } else if (dataIsVoidPtr || dataIsByteArray) {
+        // declares the fwrite function
+
+        llvm::FunctionCallee fwriteFn =
+            module->getOrInsertFunction(
+                "fwrite",
+                llvm::FunctionType::get(
+                    size_t_type,       // size_t return value
+                    {
+                        builder.getPtrTy(),       // void* memory
+                        size_t_type,              // size_t size
+                        size_t_type,              // size_t count
+                        builder.getPtrTy()        // FILE* file
+                    },
+                    false                     // not variadic
+                )
+            );
+
+        llvm::Value* elementSize =
+            llvm::ConstantInt::get(
+                size_t_type,
+                static_cast<std::uint64_t>(1),
+                false
+            );
+
+        llvm::Value* elementCount =
+            builder.CreateIntCast(
+                data.elementCount,
+                size_t_type,
+                false,
+                "to.size_t"
+            );
+
+        // calls the fwrite function
+        returnValue =
+            builder.CreateCall(
+                fwriteFn,
+                {
+                    data.value,
+                    elementSize,
+                    elementCount,
+                    file.value
+                },
+                "write.result"
+            );        
+    }
+
 
     return TypedValue(returnValue, ValueKind::I32);
 }

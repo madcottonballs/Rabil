@@ -243,12 +243,14 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
     - "rb+" - Read and write an existing binary file. Does not create a new file. Does not erase file contents.
     - "wb+" - Read and write binary, create file if neccesary, or truncate. Erases existing contents.
     - "ab+" - Read and append binary, create if neccesary. Preserves existing contents. Writes go to end of file.
-- write(|ptr<void> file|, |string data|) -> i32;
+- write(|ptr<void> file|, |string OR void<ptr> OR array<i8> data|) -> i32;
   - Used only within an open() block.
   - File is a void ptr assigned by open().
   - Writes the data to the file.
   - File must be opened in a mode that supports writing or appending.
   - May not actually write the data to disk until the file closes, which happens when the open() block ends.
+  - Can write the contents of a ptr to raw memory by passing the pointer in the data argument if opened in a binary mode. 
+  - Also supports writing the contents of an i8 array directly into the file if opened in a binary mode. 
 
 ## operators:
 
