@@ -90,6 +90,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokens.emplace_back(TokenType::Open, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "as") {
         tokens.emplace_back(TokenType::As, tokenBeingBuilt);
+    } else if (tokenBeingBuilt == "write") {
+        tokens.emplace_back(TokenType::Write, tokenBeingBuilt);
 //========================================= Operators =========================================
     } else if (tokenBeingBuilt == "->") {
         tokens.emplace_back(TokenType::Arrow, tokenBeingBuilt);

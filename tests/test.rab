@@ -1,4 +1,4 @@
-open("example.txt", "r") as ex {
-    //print(read(ex));
-    nop;
+let contents = "it worked";
+open("example.txt", "w") as ex {
+    write(ex, contents);
 }

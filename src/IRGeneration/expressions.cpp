@@ -216,6 +216,12 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
             return generateNewExpression(*(newe));
         }
 
+        if (const auto* writeExpression =
+                dynamic_cast<const WriteExpression*>(&expression)) {
+            return generateWriteExpression(writeExpression);
+        }
+
+// ================== ADD NEW EXPRESSION IR GENERATION FUNCTIONS RIGHT ABOVE HERE ==================  
 
         // ================================== VARIABLES ==================================
         if (const auto* variable =
@@ -294,6 +300,45 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
         throw std::runtime_error("unsupported expression in LLVM IR generator");
     }
 
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateWriteExpression(const WriteExpression* writeExpression) {
+    TypedValue file = generateExpression(*(writeExpression->file));
+    TypedValue data = generateExpression(*(writeExpression->data));
+
+    if ((file.kind != ValueKind::Ptr) || file.containedKind != ValueKind::Void) {
+        throw std::runtime_error("Expected file parameter in write expression to be a void ptr.");
+    }
+
+    if (data.kind != ValueKind::String) {
+        throw std::runtime_error("Write() currently only supports writing strings. Data paramter was of a type that's not string.");
+    }
+
+    // declares the fopen function
+    llvm::FunctionCallee fprintfFn =
+        module->getOrInsertFunction(
+            "fprintf",
+            llvm::FunctionType::get(
+                builder.getInt32Ty(),       // int
+                {
+                    builder.getPtrTy(),   // FILE* file
+                    builder.getPtrTy()    // const char* data
+                },
+                false                     // not variadic
+            )
+        );
+
+    // calls the fopen function
+    llvm::Value* returnValue =
+        builder.CreateCall(
+            fprintfFn,
+            {
+                file.value,
+                data.value
+            },
+            "write.result"
+        );        
+
+    return TypedValue(returnValue, ValueKind::I32);
+}
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateIndexedVarExpression(const IndexedVariableExpression& indexedVariable) {
     // Look up a variable that was recorded when its let declaration

@@ -218,6 +218,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
     ``` 
 ## file I/O
 - open(|string fileName|, |string mode|) as |identifier fileVar| { |block| }
+  - Is a statement.
   - Within the block, you can perform file I/O on the file.
   - Once the block closes, the file automatically closes.
   - Inspired by Python, uses C stdlib under the hood.
@@ -225,7 +226,9 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - File name is relative to the working directory.
   - Creates a variable of type ptr<void> which points to a C stdlib FILE object. It's assgiend element count is 1. Do not attempt to interact with the variable other than passing it around file I/O functions within the block. Not a pointer to the file buffer.
   - File I/O functions do not check if the file is open in a mode in which the specific function is supported. It is the user's resposibility to only user supported functions.
-  - A break statement in the block will also close the file. A next statement in the block will jump back to the first line of the open block.
+  - A break statement in the block will also close the file. This functionality can be used in place of a designated close() function. A next statement in the block will jump back to the first line of the open block.
+  - The file name may be relative to the working directory or may be relative to the root directory; both are accepted.
+  - Using the variable after the open() block produces undefined outcomes.
   - Supported text modes are:
     - "r" - Read an existing file.
     - "w" - Write; replace existing file contents (truncate) or create file.
@@ -240,6 +243,13 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
     - "rb+" - Read and write an existing binary file. Does not create a new file. Does not erase file contents.
     - "wb+" - Read and write binary, create file if neccesary, or truncate. Erases existing contents.
     - "ab+" - Read and append binary, create if neccesary. Preserves existing contents. Writes go to end of file.
+- write(|ptr<void> file|, |string data|) -> i32;
+  - Used only within an open() block.
+  - File is a void ptr assigned by open().
+  - Writes the data to the file.
+  - File must be opened in a mode that supports writing or appending.
+  - May not actually write the data to disk until the file closes, which happens when the open() block ends.
+
 ## operators:
 
 - |value| == |value|

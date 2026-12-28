@@ -710,6 +710,13 @@ public:
         arguments(std::move(arguments)) {}
 };
 
+class WriteExpression : public Expression {
+public:
+    std::unique_ptr<Expression> file;
+    std::unique_ptr<Expression> data;
+
+    WriteExpression(std::unique_ptr<Expression> file, std::unique_ptr<Expression> data) : file(std::move(file)), data(std::move(data)) {}
+};
 
 // Represents an expression used as a statement.
 //

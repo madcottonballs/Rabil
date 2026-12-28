@@ -196,6 +196,11 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
         return parseGECExpression();
     }
 
+    if (match(TokenType::Write)) {
+        return parseWriteExpression();
+    }
+
+
     // add new expression functions above HERE
 
     if (match(TokenType::LeftParen)) {
@@ -237,6 +242,27 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
     reportParserError("Expected an expression.");
 }
 // ============================================= Parse expressions helpers ============================================= 
+std::unique_ptr<Expression> Parser::parseWriteExpression() {
+    if (!match(TokenType::LeftParen)) {
+        reportParserError("Expected '(' after 'write'.");
+    }
+
+    std::unique_ptr<Expression> file = parseAddition();
+    
+    if (!match(TokenType::Comma)) {
+        reportParserError("Expected ',' between write expression arguments.");
+    }
+    
+    std::unique_ptr<Expression> data = parseAddition();
+
+    if (!match(TokenType::RightParen)) {
+        reportParserError("Expected ')' after write expression.");
+    }
+
+    return std::make_unique<WriteExpression>(std::move(file), std::move(data));
+ 
+}
+
 std::unique_ptr<Expression> Parser::parseFunctionCall(std::string functionName) {
     match(TokenType::LeftParen);
     std::vector<std::unique_ptr<Expression>> arguments;

@@ -50,6 +50,7 @@ private:
     std::unique_ptr<Expression> parseLengthExpression();
     std::unique_ptr<Expression> parseNewExpression();
     std::unique_ptr<Expression> parseGECExpression();
+    std::unique_ptr<Expression> parseWriteExpression();    
 
     // Statement parsing
     std::unique_ptr<Statement> parseStatement();
