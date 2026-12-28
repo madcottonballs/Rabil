@@ -1,13 +1,19 @@
-def example(ptr<void> foo) -> i8 {
-    return(foo[0]);
+enum Opcode {
+    NOP,
+    ADD,
+    SUB
 }
 
-let foo2 = malloc(50);
-foo2[0] = 10000;
-print(example(foo2)); // 100
+let currentInstOpcode = Opcode.ADD;
 
+if currentInstOpcode == Opcode.NOP {
+    print("Current instruction is NOP");
+}
+if currentInstOpcode == Opcode.ADD {
+    print("Current instruction is ADD");
+}
+if currentInstOpcode == Opcode.SUB {
+    print("Current instruction is SUB");
+}
 
-foo2[2] = 15000;
-let foo3 = foo2 -> array[i16 x 2];
-print(typeOf(foo3));                // array
-print(getElementCount(foo3));       // 3
+// expected output: Current instruction is ADD

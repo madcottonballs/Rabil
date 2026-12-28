@@ -1,29 +1,11 @@
 #include "IRGeneratorInternal.hpp"
 
-// returns the namespace name
-// We need to pass the NamespaceStatement.namespaceName into every function definition and decleration
-// to handle nested namespaces, check for namespace statements and if you find them, recursively call generateNamespace
-/* Example program:
+/* returns the namespace name
+ We need to pass the NamespaceStatement.namespaceName into every function definition and decleration
+ to handle nested namespaces, check for namespace statements and if you find them, recursively call generateNamespace
+ Example program:
 namespace strings {
-    def concat(string str1, string str2) -> string {
-        let str1Length = strLength(str1);
-        let str2Length = strLength(str2);
-        let combinedLength = str1Length + str2Length;
-
-        let newString = malloc(combinedLength + 1); // allocate space for the new string plus one for the new null terminator
-        // copy data from the first string to the new string
-        loop i, str1Length times {
-            newString[i] = str1[i];
-        }
-        // copy data from the second string to the new string
-        loop i2, str2Length times {
-            newString[i2 + str1Length] = str2[i2];
-        }
-        newString[combinedLength] = (0 -> char);
-
-        let returnValue = CATS(newString);
-        return(returnValue);
-    }
+    def concat(string str1, string str2) -> string {}
 }
 */
 std::string rabil::detail::CodeGenerator::generateNamespace(const NamespaceStatement& definition, std::string originalNamespace) {
@@ -67,12 +49,20 @@ std::string rabil::detail::CodeGenerator::generateNamespace(const NamespaceState
         if (dynamic_cast<const NamespaceStatement*>(statement.get())) {
             continue;
         }
+        if (dynamic_cast<const EnumStatement*>(statement.get())) {
+            continue;
+        }
 
         if (currentBlockIsTerminated()) {
             break;
         }
         generateStatement(*statement);
     }
+
+    if (!currentBlockIsTerminated()) {
+        builder.CreateRet(builder.getInt32(0));
+    }
+
 
 
 

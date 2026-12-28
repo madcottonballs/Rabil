@@ -6,6 +6,7 @@
 #include <memory>
 #include <cstdint>
 #include <utility>
+#include <unordered_map>
 
 #include "Token.hpp"
 
@@ -163,6 +164,24 @@ public:
     explicit PtrLiteral(void* value, TokenType typePointingTo)
         : value(std::move(value)), typePointingTo(std::move(typePointingTo)) {}
 };
+
+
+/*
+    enums stores all the enum names as well as their field names and their literal values
+    std::unordered_map<
+        std::string,    // enumName
+        std::unordered_map<
+            std::string, // field name
+            i32Literal // field value
+            >
+        > enums;
+    */
+
+using EnumFields =
+    std::unordered_map<std::string, i32Literal>;
+
+using EnumMap =
+    std::unordered_map<std::string, EnumFields>;
 
 // ============================================================
 // VARIABLE EXPRESSIONS
@@ -400,6 +419,25 @@ public:
           body(std::move(body)) {}
 };
 
+class EnumStatement : public Statement {
+public:
+    std::string enumName;
+    // names and values are paired vectors, 
+    // index 0 of names represents the name of the first field, 
+    // index 0 values represents the value of the first field
+    std::vector<std::string> names; 
+    std::vector<i32Literal> values;
+
+    EnumStatement(
+        std::string enumName,
+        std::vector<std::string> names,
+        std::vector<i32Literal> values
+    )
+        : enumName(enumName),
+          names(names),
+          values(values) {}
+};
+
 
 enum class FunctionParameterKind {
     Scalar,
@@ -547,6 +585,11 @@ public:
         : expression(std::move(expression)) {}
 };
 
+/*
+class EnumFieldAccessExpression : public Expression {
+    std::string enumName;
+    std::
+}*/
 
 class getElementCountExpression : public Expression {
 public:

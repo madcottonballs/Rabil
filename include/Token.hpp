@@ -41,6 +41,7 @@ enum class TokenType {
     Namespace,
     New,
     GetElementCount,
+    Enum,
 
     // Keywords/Operators
     And,

@@ -7,11 +7,9 @@
 - **Add support for enums**
 - **Split the pre-processor stage into a unique file with a unique class**
 - **Add structs**
-- **Add support for arrays**
 - **Add format(|string|, |vec<string>|)**
 - **Add Cmd function expression**
 - **Add increment and decrement operators**
-- **Add VPTA**
 - **Add support for slice operator for string-set, array-get, array-set, ptr-get, ptr-set**
 
 ## How to compile Rabil compiler:
@@ -76,3 +74,6 @@
 - `.\build\Debug\rabil.exe --emit-ir "tests/test.rab" "tests/test.ll"` (uses Rabil compiler to compile a test program to the llvm ir)
 - `.\tests/test.exe` (runs the generated test exe)
 - `python clearGeneratedTestFiles.py` (clears all generated test exe and llvm ir files)
+
+### How enums work
+Enums are stored in the Parser map "enums", which stores the enum name as well as all of it's field names and field values. Every time parseEnumStatement() comes, it adds to its enum map. It also emits an EnumStatement AST node which is later ignored by the top level statement processor in IRGenerator.cpp because all the processing of the enum statements happens in the parser. When the parser comes across an identifier which is also a key in the enums map, it checks if the token after the dot is a field name of that enum. If it is, it consumes the enum name, dot, and field name and replaces it with the field value which is an AST node of an i32Literal.

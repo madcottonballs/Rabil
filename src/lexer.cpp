@@ -133,6 +133,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokens.emplace_back(TokenType::Next, tokenBeingBuilt);        
     } else if (tokenBeingBuilt == "namespace") {
         tokens.emplace_back(TokenType::Namespace, tokenBeingBuilt);        
+    } else if (tokenBeingBuilt == "enum") {
+        tokens.emplace_back(TokenType::Enum, tokenBeingBuilt);        
 //========================================= Type ref's =========================================
     } else if ( // type ref --- UPDATE WHEN NEW TYPES ARE INTRODUCED
         tokenBeingBuilt == "i8" ||

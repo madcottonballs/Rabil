@@ -194,6 +194,26 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 - return(|exit code|);
   - Returns to the function caller the exit code entered.
   - Exits a function.
+- enum |identifier name| { |identifier field|, |identifier field| = |i32 literal|, |identifier field|, |identifier field| }
+  - An enum is a way of grouping together related integer constants.
+  - The default behavior is initalizing to 0 and incrementing by 1 for every new field.
+  - Fields are usually fully capitalized and do not require listing anything other than the name.
+  - Optionally you may assign an i32 literal to the value by simply writing "foo = 5," where 5 is the value.
+  - If you interrupt the flow of automatically assigned values by assigning a value, the next field will be +1 the previous automatically assigned field.
+  - Values of each field is stored as a constant, meaning 
+  - when referenced they don't require generating IR to load the variable out of memory because the compiler knows the value of the enum field.
+  - Fields can be accessed by writing the name of the enum followed by a dot followed by the field name.
+  - Enums cannot be referenced before their assignment. Keep enum declerations at the top of files.
+  - Example:
+    ``` enum example {
+      FOO,          // automatically assigned 0
+      BAR,          // automatically assigned 1
+      FOOBAR = 20,  // assigned 20
+      DYNA          // automatically assigned 2
+    }
+
+    let userAge = example.FOO; // generates IR that moves a 0 constant into a newly allocated userAge
+    ``` 
 ## operators:
 
 - |value| == |value|

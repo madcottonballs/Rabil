@@ -116,6 +116,7 @@ std::string CodeGenerator::generate(const Program& program) {
 
 
     // this handles top level statements not in a namespace or function
+    // IF YOU CHANGE THE PROCESSING OF TOP-LEVEL STATEMENTS, MAKE SURE TO ALSO CHANGE THE PROCESSING OF TOP-LEVEL STATEMENTS IN controlFlow.cpp generateNamespace()
     for (const auto& statement : program.statements) {
         // namespace and function dec were handled earlier
         if (dynamic_cast<const FunctionDecStatement*>(statement.get())) {
@@ -124,6 +125,10 @@ std::string CodeGenerator::generate(const Program& program) {
         if (dynamic_cast<const NamespaceStatement*>(statement.get())) {
             continue;
         }
+        if (dynamic_cast<const EnumStatement*>(statement.get())) {
+            continue;
+        }
+
 
         if (currentBlockIsTerminated()) {
             break;

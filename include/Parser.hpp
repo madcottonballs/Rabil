@@ -10,6 +10,17 @@
 
 class Parser {
 private:
+    /*
+    enums stores all the enum names as well as their field names and their literal values
+    std::unordered_map<
+        std::string,    // enumName
+        std::unordered_map<
+            std::string, // field name
+            i32Literal // field value
+            >
+        > enums;
+    */
+    EnumMap enums;
     std::vector<Token> tokens;
     std::size_t position = 0;
 
@@ -57,6 +68,7 @@ private:
     std::unique_ptr<Statement> parseBreakStatement();
     std::unique_ptr<Statement> parseNextStatement();
     std::unique_ptr<Statement> parseNamespaceStatement();
+    std::unique_ptr<Statement> parseEnumStatement();
     
     std::vector<std::unique_ptr<Statement>> helper_FindClosingCurly();
 
