@@ -35,6 +35,15 @@
 - To print IR in the terminal instead, use "-" as the output path:
   - ".\build\Debug\rabil.exe --emit-ir .\tests\test.rab -"
 
+- The compiler operates through 4 stages.
+  - Stage 1: Pre-processor. Pre-processor statements such as #insert or #const, also including macroes, are resolved. Single line as well as multi-line comments are stripped. Libraries have their source files copied into the working file. All source files in the build are combined into the working file. 
+  - Stage 2: Lexer. The lexer takes the string that stores the working file that was emitted by the pre-processor and converts it into A vector of tokens. Each token has a TokenType representing it's significance while some tokens have values that give them extra meaning (int literal, bool literal, etc).
+  - Stage 3: Parser. The parser takes the token vector representing the user build and converts it into an **A**bstract **S**yntax **T**ee (AST). The parser goes token by token, consuming them and emitting AST nodes that represent the logic of the tokens. For example, if it is parsing a statement and the statement expects an expression at a certain token, it calls the parseAddition() function which consumes tokens representing an expression (for example, INT:5 PLUS:+ INT:3) and emits an AST node of type Expression.
+  Stage 4: 
+    - LLVM-Intermeddiate-Representation-Generation. By this point, the program is now represented as an AST, with top-level statements as well as top-level functions, structs, and namespaces being stored in a vector of sub-nodes to the program root-node. The root-node then goes sub-node by sub-node, and each sub-node resolves and emits IR to generate it's own sub-nodes in a recursive manner. 
+  
+    - At the very deepest nodes of the AST, IR generation is very basic: see an i32 literal, emit a TypedValue which has the fields .value and .kind, as well as much more metadata stored for each value in a program, including .containedKind as well as .elementCount. Kind is a synonym for type. .kind as well as .containedKind are compile-time metadat about the value's type information. For i32 arrays, .kind would be ValueKind::Array, and .containedKind would be ValueKind::I32. .elementCount is a runtime llvm::Value* that stores how many elements the object has. For void ptr's, this stores how many bytes allocated to it by malloc or calloc. For arrays, this stores the element count, and along with .containedKind represents the elements in the array. The .elementCount field is accessed by the Rabil getElementCount() function. Strings do not make use of the .elementCount field (a field of the TypedValue class), instad the element count is found out via the string library function strings.strLength();
+
 ### How to add a new statement/expression type to the compiler:
 
 - **======== DESIGNING & DOCUMENTING STAGE ========**
