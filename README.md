@@ -118,6 +118,9 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - Returns a ptr to the first byte.
   - The ptr is considered to be of type void. So if you want to pass the result of a malloc into a function, call it ptr_void.
   - Feature inspired by C.
+- cmd(|string command|) -> i32;
+  - Cmd() runs the command string entered in the terminal.
+  - The return value is the exit code of the command, which is frequently the exit code of whatever program you ran.
 ## control flow statements
 - def |function name|(|type| |name|) -> |return type| {}
   - Defines a function. Example: def add(i32 a, i32 b) -> i32 {}

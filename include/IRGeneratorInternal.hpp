@@ -26,7 +26,9 @@ namespace rabil::detail {
 
 // LLVM's Value only describes the LLVM IR value. ValueKind keeps the source
 // language meaning that LLVM's types cannot always distinguish (for example,
-// both a string and a user pointer have LLVM type `ptr`).
+// both a string and a user pointer have LLVM type `ptr`)
+// TypedValue packages the root llvm::Value* under the field .value (which stores it's own llvm type) and the Rabil type under .kind.
+// It also stores extra metadata for array and ptr objects
 struct TypedValue {
 public:
     llvm::Value* value;
@@ -134,6 +136,7 @@ private:
     TypedValue generateNewExpression(const NewExpression& newExpression);   
     TypedValue generateWriteExpression(const WriteExpression* writeExpression);
     TypedValue generateReadExpression(const ReadExpression* definition);
+    TypedValue generateCmdExpression(const CmdExpression* definition);
     
     llvm::Function* declareFunction(const FunctionDecStatement& definition, std::string prefix="");
     void generateFunctionBody(const FunctionDecStatement& definition, std::string prefix="");

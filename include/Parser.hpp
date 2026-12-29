@@ -51,7 +51,8 @@ private:
     std::unique_ptr<Expression> parseNewExpression();
     std::unique_ptr<Expression> parseGECExpression();
     std::unique_ptr<Expression> parseWriteExpression();    
-    std::unique_ptr<Expression> parseReadExpression();    
+    std::unique_ptr<Expression> parseReadExpression();
+    std::unique_ptr<Expression> parseCmdExpression();    
 
     // Statement parsing
     std::unique_ptr<Statement> parseStatement();

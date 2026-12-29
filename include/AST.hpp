@@ -688,7 +688,13 @@ public:
         : type(std::move(type)) {}
 };
 
+class CmdExpression : public Expression {
+public:
+    std::unique_ptr<Expression> command;
 
+    CmdExpression(std::unique_ptr<Expression> command)
+        : command(std::move(command)) {}
+};
 
 class InputExpression : public Expression {
 public:

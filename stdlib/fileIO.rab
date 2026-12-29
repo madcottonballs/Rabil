@@ -1,0 +1,29 @@
+#insert "stdlib\strings.rab";
+
+namespace files {
+    def rename(string source, string dest) -> i32 {
+        let command = strings.concat(strings.concat(strings.concat("ren ", source), " "), dest);
+        return(cmd(command));
+    }
+    def create(string path) -> i32 {
+        let command = strings.concat("type nul > ", path);
+        return(cmd(command));
+    }
+    def delete(string path) -> i32 {
+        let command = strings.concat("del ", path);
+        return(cmd(command));
+    }
+    def deleteDir(string path) -> i32 { // deleteDirectory
+        let command = strings.concat("rmdir ", path);
+        return(cmd(command));
+    }
+    def deleteDirAndSubDir(string path) -> i32 { // deleteDirectoryAndSubDirectory
+        let command = strings.concat("rmdir /s /q ", path);
+        return(cmd(command));
+    }
+    def createDir(string path) -> i32 { // createDirectory
+        let command = strings.concat("mkdir ", path);
+        return(cmd(command));
+    }
+
+}

@@ -204,6 +204,10 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
         return parseReadExpression();
     }
 
+    if (match(TokenType::Cmd)) {
+        return parseCmdExpression();
+    }
+
     // add new expression functions above HERE
 
     if (match(TokenType::LeftParen)) {
@@ -245,6 +249,20 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
     reportParserError("Expected an expression.");
 }
 // ============================================= Parse expressions helpers ============================================= 
+std::unique_ptr<Expression> Parser::parseCmdExpression() {
+    if (!match(TokenType::LeftParen)) {
+        reportParserError("Expected '(' after 'cmd'.");
+    }
+
+    std::unique_ptr<Expression> command = parseAddition();
+    
+    if (!match(TokenType::RightParen)) {
+        reportParserError("Expected ')' after cmd expression.");
+    }
+
+    return std::make_unique<CmdExpression>(std::move(command));
+}
+
 std::unique_ptr<Expression> Parser::parseWriteExpression() {
     if (!match(TokenType::LeftParen)) {
         reportParserError("Expected '(' after 'write'.");

@@ -226,6 +226,11 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
             return generateReadExpression(readExpression);
         }
 
+        if (const auto* cmdExpression =
+                dynamic_cast<const CmdExpression*>(&expression)) {
+            return generateCmdExpression(cmdExpression);
+        }
+        
 // ================== ADD NEW EXPRESSION IR GENERATION FUNCTIONS RIGHT ABOVE HERE ==================  
 
         // ================================== VARIABLES ==================================
@@ -304,6 +309,38 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
         // implementation visible instead of producing invalid or empty IR.
         throw std::runtime_error("unsupported expression in LLVM IR generator");
     }
+
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateCmdExpression(const CmdExpression* definition) {
+    TypedValue command = generateExpression(*(definition->command));
+
+    if (command.kind != ValueKind::String) {
+        throw std::runtime_error("Cmd command takes a string, but it's argument was not a string.");
+    }
+
+    llvm::FunctionCallee systemFn =
+        module->getOrInsertFunction(
+            "system",
+            llvm::FunctionType::get(
+                builder.getInt32Ty(),       // int return
+                {
+                    builder.getPtrTy()   // string command
+                },
+                false                     // not variadic
+            )
+        );
+
+    // calls the system function
+    llvm::Value* returnValue =
+        builder.CreateCall(
+            systemFn,
+            {
+                command.value
+            },
+            "system.result"
+        );        
+
+    return TypedValue(returnValue, ValueKind::I32);
+}
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateWriteExpression(const WriteExpression* writeExpression) {
     TypedValue file = generateExpression(*(writeExpression->file));

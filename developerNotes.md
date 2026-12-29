@@ -2,9 +2,7 @@
 
 - **Support for indexed reassignment for strings**
 - **macro's**
-- **file I/O**
 - **Add switch case statements**
-- **Add support for enums**
 - **Split the pre-processor stage into a unique file with a unique class**
 - **Add structs**
 - **Add format(|string|, |vec<string>|)**
@@ -44,7 +42,7 @@
   
     - At the very deepest nodes of the AST, IR generation is very basic: see an i32 literal, emit a TypedValue which has the fields .value and .kind, as well as much more metadata stored for each value in a program, including .containedKind as well as .elementCount. Kind is a synonym for type. .kind as well as .containedKind are compile-time metadat about the value's type information. For i32 arrays, .kind would be ValueKind::Array, and .containedKind would be ValueKind::I32. .elementCount is a runtime llvm::Value* that stores how many elements the object has. For void ptr's, this stores how many bytes allocated to it by malloc or calloc. For arrays, this stores the element count, and along with .containedKind represents the elements in the array. The .elementCount field is accessed by the Rabil getElementCount() function. Strings do not make use of the .elementCount field (a field of the TypedValue class), instad the element count is found out via the string library function strings.strLength();
 
-### How to add a new statement/expression type to the compiler:
+### How to add a new statement/expression function to the compiler:
 
 - **======== DESIGNING & DOCUMENTING STAGE ========**
 

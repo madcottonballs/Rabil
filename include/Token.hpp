@@ -16,7 +16,7 @@ enum class TokenType {
     i64,
     Char,
     Ptr,
-    X,
+    X, // used in array definitions
 
     // Keywords
     Let,
@@ -46,6 +46,7 @@ enum class TokenType {
     As,
     Write,
     Read,
+    Cmd,
 
     // Keywords/Operators
     And,
