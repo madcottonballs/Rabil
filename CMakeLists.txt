@@ -19,7 +19,11 @@ message(STATUS "Found LLVM ${LLVM_PACKAGE_VERSION}")
 add_executable(rabil
     src/main.cpp
     src/Lexer.cpp
-    src/Parser.cpp
+    src/Parsing/Parser.cpp
+    src/Parsing/Parsing_controlFlow.cpp
+    src/Parsing/Parsing_expressions.cpp
+    src/Parsing/Parsing_FileIO.cpp
+    src/Parsing/Parsing_statements.cpp
     src/preprocessor.cpp
     # Each .cpp is compiled and linked into the rabil executable.
     src/IRGeneration/IRGenerator.cpp

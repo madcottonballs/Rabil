@@ -374,7 +374,11 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
   <ItemGroup>
     <ClCompile Include="D:\Programs\C\C++\Rabil\src\main.cpp" />
     <ClCompile Include="D:\Programs\C\C++\Rabil\src\Lexer.cpp" />
-    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parser.cpp" />
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parsing\Parser.cpp" />
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parsing\Parsing_controlFlow.cpp" />
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parsing\Parsing_expressions.cpp" />
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parsing\Parsing_FileIO.cpp" />
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parsing\Parsing_statements.cpp" />
     <ClCompile Include="D:\Programs\C\C++\Rabil\src\preprocessor.cpp" />
     <ClCompile Include="D:\Programs\C\C++\Rabil\src\IRGeneration\IRGenerator.cpp" />
     <ClCompile Include="D:\Programs\C\C++\Rabil\src\IRGeneration\IRexpressions.cpp" />

@@ -1,6 +1,10 @@
 D:\Programs\C\C++\Rabil\src\main.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\main.obj
 D:\Programs\C\C++\Rabil\src\Lexer.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\Lexer.obj
-D:\Programs\C\C++\Rabil\src\Parser.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\Parser.obj
+D:\Programs\C\C++\Rabil\src\Parsing\Parser.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\Parser.obj
+D:\Programs\C\C++\Rabil\src\Parsing\Parsing_controlFlow.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\Parsing_controlFlow.obj
+D:\Programs\C\C++\Rabil\src\Parsing\Parsing_expressions.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\Parsing_expressions.obj
+D:\Programs\C\C++\Rabil\src\Parsing\Parsing_FileIO.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\Parsing_FileIO.obj
+D:\Programs\C\C++\Rabil\src\Parsing\Parsing_statements.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\Parsing_statements.obj
 D:\Programs\C\C++\Rabil\src\preprocessor.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\preprocessor.obj
 D:\Programs\C\C++\Rabil\src\IRGeneration\IRGenerator.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\IRGenerator.obj
 D:\Programs\C\C++\Rabil\src\IRGeneration\IRexpressions.cpp;D:\Programs\C\C++\Rabil\build\rabil.dir\Debug\IRexpressions.obj

@@ -1,12 +1,10 @@
 ## Need to implement:
 
 - **Support for indexed reassignment for strings**
-- **macro's**
+- **macro's (#const)**
 - **Add switch case statements**
-- **Split the pre-processor stage into a unique file with a unique class**
 - **Add structs**
 - **Add format(|string|, |vec<string>|)**
-- **Add Cmd function expression**
 - **Add increment and decrement operators**
 - **Add support for slice operator for string-set, array-get, array-set, ptr-get, ptr-set**
 - **Need to test enum's within namespaces**
@@ -57,7 +55,11 @@
 
 6. If the new token is a statement, add a check() for it in Parser.cpp in the parseStatement() function. If it is an expression, add a match() for it in parsePrimary() instead. Model your check/match after the other checks/matches in these functions. It should call a new function that you will create to parse the new statement/expression.
 7. Add the declaration of your new function to the Parser.hpp file.
-8. Create the new function in Parser.cpp to parse the new statement/expression. Model it after the other parse functions in this file, ideally copying and pasting the structure of an existing function with a similar syntax. It should create the new AST node of the node type you created in step 2 and return it. Remember that the parseAddition() function should be called when you expect an expression to be returned.
+8. 
+  - Create the next function to parse the new statement/expression.
+  - If you're parsing control flow, put it in Parsing_controlFlow.cpp, if you're adding an expression, add it to Parsing_expressions.cpp, if you're adding a statement, add it to Parsing_statements.cpp, if you're adding a File IO function, add it to Parsing_FileIO.cpp. The core Parser.cpp file dispatches to other parser files by calling their functions through it's parsePrimary() and parseStatement() root functions.
+  - Model it after the other parser functions in Parser's family of files, ideally copying and pasting the structure of an existing function with a similar syntax. It should create the new AST node of the node type you created in step 2 and return it. 
+  - Remember that the parseAddition() function should be called when you expect an expression to be returned.
 - **======== IR GENERATION STAGE ========**
 
 9. In this stage, you will create a function to generate the LLVM IR. There are 3 different routes to take depending on whether your new keyword is a control flow statement, a statement, or an expression. Add the declaration of your new function to the IRGeneratorInternal.hpp file. I suggest doing this before defining it. Remember the master function that calls generateStatement() is generate() in IRGenerator.cpp.

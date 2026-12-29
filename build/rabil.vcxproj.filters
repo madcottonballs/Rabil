@@ -7,7 +7,19 @@
     <ClCompile Include="D:\Programs\C\C++\Rabil\src\Lexer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parser.cpp">
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parsing\Parser.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parsing\Parsing_controlFlow.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parsing\Parsing_expressions.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parsing\Parsing_FileIO.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parsing\Parsing_statements.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="D:\Programs\C\C++\Rabil\src\preprocessor.cpp">
