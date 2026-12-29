@@ -113,10 +113,10 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - For void ptr's (like those returned by malloc()), it will return the number of bytes allocated.
   - For all other kind's of ptr's, it returns 1.
   - Does not work on strings. Use the strings.strLength() stdlib function in the strings library.
-- malloc(|integer byteCount|) -> |ptr<void>|;
+- malloc(|integer byteCount|) -> |ptr_void|;
   - Allocates byteCount number of bytes on the heap.
   - Returns a ptr to the first byte.
-  - The ptr is considered to be of type void. So if you want to pass the result of a malloc into a function, call it ptr<void>.
+  - The ptr is considered to be of type void. So if you want to pass the result of a malloc into a function, call it ptr_void.
   - Feature inspired by C.
 ## control flow statements
 - def |function name|(|type| |name|) -> |return type| {}
@@ -125,7 +125,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - Function parameters are mutable, and are local copies of their origin data unless otherwise specified.
   - Modifications to parameter values are local-only.
   - Strings, arrays, and pointers are NOT local copies of their origin data because their variable value is simply a ptr to a memory location. - The ptr is copied into a new allocation instance, the memory block isn't.
-  - To reference a ptr type in a parameter, you must specify the type the ptr points to: "ptr<TypeRef> argName".
+  - To reference a ptr type in a parameter, you must specify the type the ptr points to: "ptr_TypeRef argName".
   - To reference an array in a parameter, you do not use the array keyword. 
   - You write as if you're declaring a array literal, specifying type and element count. Example: "[i32 x 50] argName".
   - Examples:
@@ -224,7 +224,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - Inspired by Python, uses C stdlib under the hood.
   - Opens a file for reading, writing, or appending.
   - File name is relative to the working directory.
-  - Creates a variable of type ptr<void> which points to a C stdlib FILE object. It's assgiend element count is 1. Do not attempt to interact with the variable other than passing it around file I/O functions within the block. Not a pointer to the file buffer.
+  - Creates a variable of type ptr_void which points to a C stdlib FILE object. It's assgiend element count is 1. Do not attempt to interact with the variable other than passing it around file I/O functions within the block. Not a pointer to the file buffer.
   - File I/O functions do not check if the file is open in a mode in which the specific function is supported. It is the user's resposibility to only user supported functions.
   - A break statement in the block will also close the file. This functionality can be used in place of a designated close() function. A next statement in the block will jump back to the first line of the open block.
   - The file name may be relative to the working directory or may be relative to the root directory; both are accepted.
@@ -243,7 +243,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
     - "rb+" - Read and write an existing binary file. Does not create a new file. Does not erase file contents.
     - "wb+" - Read and write binary, create file if neccesary, or truncate. Erases existing contents.
     - "ab+" - Read and append binary, create if neccesary. Preserves existing contents. Writes go to end of file.
-- write(|ptr<void> file|, |string OR void<ptr> OR array<i8> data|) -> i32;
+- write(|ptr_void file|, |string OR ptr_void OR array_i8 data|) -> i32;
   - Used only within an open() block.
   - File is a void ptr assigned by open().
   - Writes the data to the file.
@@ -251,7 +251,10 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - May not actually write the data to disk until the file closes, which happens when the open() block ends.
   - Can write the contents of a ptr to raw memory by passing the pointer in the data argument if opened in a binary mode. 
   - Also supports writing the contents of an i8 array directly into the file if opened in a binary mode. 
-
+- read(|ptr_void file|, |boolLiteral textMode|) -> string OR ptr_void;
+  - Reads the entire contents of the file into a string or a newly allocated block of memory.
+  - Under the hood, it gets the byte size of the file, allocates that space using malloc, then loads the data into the new memory block.
+  - If textMode is enabled, it returns a string. If textMode is false, it returns a void ptr which is equivalent to a malloc with the contents of the file loaded in.
 ## operators:
 
 - |value| == |value|
@@ -311,15 +314,15 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
 
   - Float -> bool converts 0.0 to false and any other float to true.
 
-  - Ptr<void> -> string compels the compiler to treat the block of memory as a null-terminated char array, and re-assigns the type of the ptr to be a string. Emits no IR.
+  - Ptr_void -> string compels the compiler to treat the block of memory as a null-terminated char array, and re-assigns the type of the ptr to be a string. Emits no IR.
 
-  - Ptr<void> -> integer compels the compiler to treat however many bytes large the destination integer type as a number.
+  - Ptr_void -> integer compels the compiler to treat however many bytes large the destination integer type as a number.
 
-  - Ptr<void> -> char compels the compiler to treat the first byte the ptr points to as a char.
+  - Ptr_void -> char compels the compiler to treat the first byte the ptr points to as a char.
 
-  - Ptr<void> -> bool compels the compiler to treat the first byte the ptr points to as a bool. 0 == False, 1 == True.
+  - Ptr_void -> bool compels the compiler to treat the first byte the ptr points to as a bool. 0 == False, 1 == True.
 
-  - Ptr<void> -> array[typeRef x integerSize] compels the compiler to treat the memory block the ptr points to as a array of specified type and size. 
+  - Ptr_void -> array[typeRef x integerSize] compels the compiler to treat the memory block the ptr points to as a array of specified type and size. 
 - |numeric| % |numeric|
   - Returns the remainder of the left numeric value divided by the right numeric value.
   - Throws an error if the types are mismatched.

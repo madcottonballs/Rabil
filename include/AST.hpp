@@ -718,6 +718,14 @@ public:
     WriteExpression(std::unique_ptr<Expression> file, std::unique_ptr<Expression> data) : file(std::move(file)), data(std::move(data)) {}
 };
 
+class ReadExpression : public Expression {
+public:
+    std::unique_ptr<Expression> file;
+    bool textMode;
+
+    ReadExpression(std::unique_ptr<Expression> file, bool textMode) : file(std::move(file)), textMode(std::move(textMode)) {}
+};
+
 // Represents an expression used as a statement.
 //
 // Example:

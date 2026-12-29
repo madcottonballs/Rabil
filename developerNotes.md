@@ -12,6 +12,7 @@
 - **Add increment and decrement operators**
 - **Add support for slice operator for string-set, array-get, array-set, ptr-get, ptr-set**
 - **Need to test enum's within namespaces**
+- **Need to refactor the parsing stage, split it into expressions, statements, and then control flow**
 
 ## How to compile Rabil compiler:
 

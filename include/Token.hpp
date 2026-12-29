@@ -45,6 +45,7 @@ enum class TokenType {
     Open,
     As,
     Write,
+    Read,
 
     // Keywords/Operators
     And,

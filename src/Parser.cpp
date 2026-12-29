@@ -200,6 +200,9 @@ std::unique_ptr<Expression> Parser::parsePrimary() {
         return parseWriteExpression();
     }
 
+    if (match(TokenType::Read)) {
+        return parseReadExpression();
+    }
 
     // add new expression functions above HERE
 
@@ -262,6 +265,31 @@ std::unique_ptr<Expression> Parser::parseWriteExpression() {
     return std::make_unique<WriteExpression>(std::move(file), std::move(data));
  
 }
+
+std::unique_ptr<Expression> Parser::parseReadExpression() {
+    if (!match(TokenType::LeftParen)) {
+        reportParserError("Expected '(' after 'read'.");
+    }
+
+    std::unique_ptr<Expression> file = parseAddition();
+    
+    if (!match(TokenType::Comma)) {
+        reportParserError("Expected ',' between read expression arguments.");
+    }
+
+    if (!check(TokenType::Bool)) {
+        reportParserError("Expected bool literal between as the second read() argument. Boolean variables not supported for the textMode argument.");
+    }
+    
+    bool textMode = advance().value == "true"; // converts "true" and "false" to true and false.
+
+    if (!match(TokenType::RightParen)) {
+        reportParserError("Expected ')' after read expression.");
+    }
+
+    return std::make_unique<ReadExpression>(std::move(file), std::move(textMode));
+}
+
 
 std::unique_ptr<Expression> Parser::parseFunctionCall(std::string functionName) {
     match(TokenType::LeftParen);

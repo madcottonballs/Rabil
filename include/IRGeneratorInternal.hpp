@@ -133,6 +133,7 @@ private:
     TypedValue generateIndexedVarExpression(const IndexedVariableExpression& indexedVariable);    
     TypedValue generateNewExpression(const NewExpression& newExpression);   
     TypedValue generateWriteExpression(const WriteExpression* writeExpression);
+    TypedValue generateReadExpression(const ReadExpression* definition);
     
     llvm::Function* declareFunction(const FunctionDecStatement& definition, std::string prefix="");
     void generateFunctionBody(const FunctionDecStatement& definition, std::string prefix="");

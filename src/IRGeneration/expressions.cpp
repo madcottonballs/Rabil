@@ -221,6 +221,11 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateExpression(const
             return generateWriteExpression(writeExpression);
         }
 
+        if (const auto* readExpression =
+                dynamic_cast<const ReadExpression*>(&expression)) {
+            return generateReadExpression(readExpression);
+        }
+
 // ================== ADD NEW EXPRESSION IR GENERATION FUNCTIONS RIGHT ABOVE HERE ==================  
 
         // ================================== VARIABLES ==================================
@@ -396,6 +401,199 @@ rabil::detail::TypedValue rabil::detail::CodeGenerator::generateWriteExpression(
 
 
     return TypedValue(returnValue, ValueKind::I32);
+}
+
+rabil::detail::TypedValue rabil::detail::CodeGenerator::generateReadExpression(const ReadExpression* definition) {
+    TypedValue file = generateExpression(*(definition->file));
+
+    llvm::Value* returnValue;
+
+    unsigned bitWidth = module->getDataLayout().getPointerSizeInBits(0);
+    llvm::IntegerType* size_t_type = llvm::IntegerType::get(context, bitWidth); // size_t_type is used for when data is a void ptr or a byte array
+
+    // 100% human made
+    /*
+    target LLVM IR in C code
+    fseek(file, 0, SEEK_END);
+    long size = ftell(file);
+    rewind(file);
+
+    char *contents = malloc((size_t)size + 1);
+    size_t bytesRead = fread(contents, 1, (size_t)size, file);
+    contents[bytesRead] = '\0';
+    */
+    // ==================================== CALL THE FSEEK FUNCTION ====================================
+
+    // declares the fseek function
+    llvm::FunctionCallee fseekFn =
+        module->getOrInsertFunction(
+            "fseek",
+            llvm::FunctionType::get(
+                builder.getInt32Ty(),       // int return
+                {
+                    builder.getPtrTy(),   // FILE* file
+                    builder.getInt32Ty(),    // long offset
+                    builder.getInt32Ty()    // int origin
+                },
+                false                     // not variadic
+            )
+        );
+
+    // calls the fseek function
+    llvm::Value* seekReturnValue =
+        builder.CreateCall(
+            fseekFn,
+            {
+                file.value,
+                builder.getInt32(0),
+                builder.getInt32(SEEK_END)
+            },
+            "seek.end"
+        );        
+
+    // ==================================== CALL THE FTELL FUNCTION ====================================
+
+    llvm::FunctionCallee ftellFn =
+        module->getOrInsertFunction(
+            "ftell",
+            llvm::FunctionType::get(
+                builder.getInt32Ty(),       // long return
+                {
+                    builder.getPtrTy()   // FILE* file
+                },
+                false                     // not variadic
+            )
+        );
+
+    // calls the fseek function
+    llvm::Value* size =
+        builder.CreateCall(
+            ftellFn,
+            {
+                file.value
+            },
+            "seek.end"
+        );        
+    // ==================================== CALL THE REWIND FUNCTION ====================================
+    
+    // declares the rewind function
+    llvm::FunctionCallee rewindFn =
+        module->getOrInsertFunction(
+            "rewind",
+            llvm::FunctionType::get(
+                builder.getVoidTy(), // void return
+                {
+                    builder.getPtrTy() // FILE*
+                },
+                false
+            )
+        );
+
+    // calls the rewind function
+    builder.CreateCall(
+        rewindFn,
+        {
+            file.value
+        }
+    );
+
+    // ==================================== CALL THE MALLOC FUNCTION ====================================
+    // we have to allocate size_t(size + 1)
+
+    llvm::Value* size_as_size_t = builder.CreateIntCast(
+        size, // byte count
+        size_t_type,
+        true, // Rabil integers are signed
+        "malloc.size"
+    );    
+
+    llvm::Value* sizePlus1;
+    if (definition->textMode) { // if we're returning a string, we need to allocate sizePlus1 space (plus 1 for null terminator)
+        sizePlus1 =
+            builder.CreateAdd(
+                size_as_size_t,
+                llvm::ConstantInt::get(size_as_size_t->getType(), 1),
+                "increment"
+            );
+    }
+
+
+    llvm::Type* sizeType = builder.getIntNTy(
+        static_cast<unsigned>(sizeof(std::size_t) * 8)
+    );
+
+    llvm::FunctionType* mallocDetails = llvm::FunctionType::get(
+            builder.getPtrTy(), // return type: void*
+            {sizeType},         // argument: size_t byte count
+            false               // not variadic
+        );
+
+    // this creates the malloc function in the callable functions
+    llvm::FunctionCallee mallocFunction = module->getOrInsertFunction("malloc", mallocDetails);    
+
+    // this calls the malloc function
+    llvm::Value* mallocResultIntermeddiate;
+    if (definition->textMode) { // if we're returning a string, we need to allocate sizePlus1 space (plus 1 for null terminator)
+        mallocResultIntermeddiate = builder.CreateCall(mallocFunction, {sizePlus1}, "malloc.result");
+    } else {
+        mallocResultIntermeddiate = builder.CreateCall(mallocFunction, {size_as_size_t}, "malloc.result");
+    }
+
+    TypedValue mallocResultTyped = TypedValue(mallocResultIntermeddiate, ValueKind::Ptr, ValueKind::Void);
+    mallocResultTyped.elementCount = definition->textMode ? sizePlus1 : size_as_size_t;;
+
+    // ==================================== CALL THE FREAD FUNCTION ====================================
+    // size_t bytesRead = fread(contents, 1, (size_t)size, file);
+
+    // declares the fread function
+    llvm::FunctionCallee freadFn =
+        module->getOrInsertFunction(
+            "fread",
+            llvm::FunctionType::get(
+                size_t_type,       // size_t return
+                {
+                    builder.getPtrTy(),     // void* buffer
+                    size_t_type,            // size_t elementSize
+                    size_t_type,            // size_t elementCount
+                    builder.getPtrTy()      // FILE* file
+                },
+                false                     // not variadic
+            )
+        );
+
+    llvm::Value* elementSize = llvm::ConstantInt::get(size_t_type, 1, false); // gets 1 in the type of size_t
+    // calls the fread function
+    llvm::Value* bytesRead = // of type size_t
+        builder.CreateCall(
+            freadFn,
+            {
+                mallocResultTyped.value, // ptr to the buffer
+                elementSize,
+                size_as_size_t,
+                file.value
+            },
+            "seek.end"
+        );        
+
+    if (definition->textMode) {
+        // ==================================== SET THE LAST BYTE IN THE BUFFER TO BE A NULL BYTE ====================================
+        //contents[bytesRead] = '\0';
+
+        llvm::Value* bytePtr =
+            builder.CreateInBoundsGEP(
+                builder.getInt8Ty(),
+                mallocResultTyped.value,
+                bytesRead,
+                "ptr.to.last.byte.of.buffer"
+            );
+        
+        builder.CreateStore(builder.getInt8(0), bytePtr);
+
+        // ==================================== TRANSFORM PTR<VOID> BUFFER INTO STRING ====================================
+        return TypedValue(mallocResultTyped.value, ValueKind::String); // repackage the void ptr's core llvm::Value* obj as String. Just changes the metadata. 
+    } else {
+        return mallocResultTyped;
+    }
 }
 
 rabil::detail::TypedValue rabil::detail::CodeGenerator::generateIndexedVarExpression(const IndexedVariableExpression& indexedVariable) {

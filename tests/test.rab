@@ -7,3 +7,23 @@ contents[3] = 10 -> i8;
 open("example.txt", "wb") as ex {
     write(ex, contents);
 }
+
+open("example.txt", "rb") as ex2 {
+    let voidContents = read(ex, false);
+    loop i, getElementCount(voidContents) times {
+        print(voidContents[i]);
+    }
+}
+
+//readAll(ptr<void> file, boolLiteral textMode) -> string
+
+/* heres what we need to implement to create readAll
+fseek(file, 0, SEEK_END);
+long size = ftell(file);
+rewind(file);
+
+char *contents = malloc((size_t)size + 1);
+size_t bytesRead = fread(contents, 1, (size_t)size, file);
+contents[bytesRead] = '\0';
+
+*/
