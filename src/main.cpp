@@ -22,6 +22,7 @@
 #include "Token.hpp"
 #include "Parser.hpp"
 #include "IRGenerator.hpp"
+#include "preprocessor.hpp"
 
 // Converts token types into readable names.
 // Deprecated
@@ -101,6 +102,7 @@ std::string readSourceFromFile(const std::string& filename) {
 
 int main(int argc, char* argv[]) {
     Lexer lexer;
+    PP pp;
 
     // argc is the number of command-line words, including the program name.
     // argv[0] is the program, argv[1] is the first user argument, etc.
@@ -127,9 +129,18 @@ int main(int argc, char* argv[]) {
     const std::string sourceFileName =
         argv[(emitIR || emitExecutable) ? 2 : 1];
 
-    // Read the file, then turn its characters into Tokens using the lexer.
+    // Read the file
     std::string source = readSourceFromFile(sourceFileName);
-    std::vector<Token> tokens = lexer.tokenize(source, sourceFileName);
+
+    // this chunk of code calls the preProcesser, but also sets up the namesOfInsertees vector which is
+    // used to prevent inserting the same file multiple times.
+    // we also add the current file path name to the vector to prevent circular inserts.
+    std::vector<std::filesystem::path> namesOfInsertees;
+    std::filesystem::path filePath = sourceFileName;
+    namesOfInsertees.push_back(filePath);                              
+    std::string modifiedSource = pp.preProcessing(source, namesOfInsertees);
+
+    std::vector<Token> tokens = lexer.tokenize(modifiedSource, sourceFileName);
 
     // DEBUG -- prints the first 5 tokens
     /*

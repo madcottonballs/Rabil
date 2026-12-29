@@ -10,16 +10,19 @@
     <ClCompile Include="D:\Programs\C\C++\Rabil\src\Parser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\preprocessor.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="D:\Programs\C\C++\Rabil\src\IRGeneration\IRGenerator.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="D:\Programs\C\C++\Rabil\src\IRGeneration\expressions.cpp">
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\IRGeneration\IRexpressions.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="D:\Programs\C\C++\Rabil\src\IRGeneration\statements.cpp">
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\IRGeneration\IRstatements.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="D:\Programs\C\C++\Rabil\src\IRGeneration\controlFlow.cpp">
+    <ClCompile Include="D:\Programs\C\C++\Rabil\src\IRGeneration\IRcontrolFlow.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

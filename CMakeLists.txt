@@ -20,11 +20,12 @@ add_executable(rabil
     src/main.cpp
     src/Lexer.cpp
     src/Parser.cpp
+    src/preprocessor.cpp
     # Each .cpp is compiled and linked into the rabil executable.
     src/IRGeneration/IRGenerator.cpp
-    src/IRGeneration/expressions.cpp
-    src/IRGeneration/statements.cpp
-    src/IRGeneration/controlFlow.cpp
+    src/IRGeneration/IRexpressions.cpp
+    src/IRGeneration/IRstatements.cpp
+    src/IRGeneration/IRcontrolFlow.cpp
 )
 
 target_include_directories(rabil SYSTEM PRIVATE
