@@ -19,8 +19,8 @@ def i8ToString(i8 source) -> string {
 
 namespace strings {
     def concat(string str1, string str2) -> string {
-        let str1Length = strings.strLength(str1);
-        let str2Length = strings.strLength(str2);
+        let str1Length = strings.length(str1);
+        let str2Length = strings.length(str2);
         let combinedLength = str1Length + str2Length;
 
         let newString = malloc(combinedLength + 1); // allocate space for the new string plus one for the new null terminator
@@ -38,8 +38,7 @@ namespace strings {
         return(returnValue);
     }
 
-
-    def strLength(string definition) -> i32 {
+    def length(string definition) -> i32 {
         let i = 0;
         while definition[i] != (0 -> char) {
             i += 1;
@@ -50,8 +49,8 @@ namespace strings {
     // Case sensitive string == string 
     def comp(string str1, string str2) -> bool {
         // if the strings arent the same length, they aren't equal
-        let lengthOfStr1 = strings.strLength(str1);
-        if lengthOfStr1 != strings.strLength(str2) {
+        let lengthOfStr1 = strings.length(str1);
+        if lengthOfStr1 != strings.length(str2) {
             return(false);
         }
         loop i, lengthOfStr1 times {
@@ -71,17 +70,17 @@ namespace strings {
 
         let i = 0; 
         let coreSlice = new(string); 
-        let replaceeLength = strings.strLength(replacee); 
-        while i < strings.strLength(core) { 
+        let replaceeLength = strings.length(replacee); 
+        while i < strings.length(core) { 
         // if the char we're looking at of the core happens to match the first char of replacee, we know this might be a match for the replacee 
             if core[i] == replacee[0] {      
-                if (i + replaceeLength) <= strings.strLength(core) {  
+                if (i + replaceeLength) <= strings.length(core) {  
 
                     coreSlice = core[i:(i + replaceeLength)]; 
                     if strings.comp(coreSlice, replacee) { 
                         core = strings.deleteSlice(core, i, i + replaceeLength - 1); 
                         core = strings.insert(core, replaced, i); 
-                        i += strings.strLength(replaced); 
+                        i += strings.length(replaced); 
                         next; 
                     } 
                 } 
@@ -93,7 +92,7 @@ namespace strings {
     } 
 
     def deleteSlice(string source, i32 start, i32 end) -> string { 
-        let lengthOfSource = strings.strLength(source); 
+        let lengthOfSource = strings.length(source); 
         let sourceHalf1 = new(string); 
 
         if start != 0 { 
@@ -109,7 +108,7 @@ namespace strings {
 // "hello\0" insert at index 2 (first L) 
 // source[0:3] == "hel" 
     def insert(string source, string newString, i32 index) -> string { 
-        let lengthOfSource = strings.strLength(source); 
+        let lengthOfSource = strings.length(source); 
         let sourceHalf1 = source[0:index]; 
         let sourceHalf2 = source[index:lengthOfSource]; 
         let processed = strings.concat(strings.concat(sourceHalf1, newString), sourceHalf2); 
@@ -118,8 +117,8 @@ namespace strings {
     }
 
     def find(string source, string substring) -> i32 { 
-        let lenOfSub = strings.strLength(substring); 
-        let lenOfSource = strings.strLength(source); 
+        let lenOfSub = strings.length(substring); 
+        let lenOfSource = strings.length(source); 
         if (lenOfSource == 0) or (lenOfSub == 0) { 
             return(-1); // error return code 
         } 

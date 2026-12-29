@@ -1,0 +1,10 @@
+#insert "stdlib\fileIO.rab";
+
+files.create("example.txt");
+files.rename("example.txt", "newName.txt");
+print(files.exists("newName.txt"));
+files.delete("newName.txt");
+print(files.exists("newName.txt"));
+
+//files.createDir("examples");
+//files.deleteDirAndSubDir("examples");

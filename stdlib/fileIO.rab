@@ -25,5 +25,10 @@ namespace files {
         let command = strings.concat("mkdir ", path);
         return(cmd(command));
     }
+    def exists(string path) -> bool { // checks if a file or folder exists
+        let command = strings.concat(strings.concat("if exist ", path), " (exit /b 1) else (exit /b 0)");
+        let returnValue = cmd(command);
+        return(returnValue == 1);
+    }
 
 }
