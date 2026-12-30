@@ -1,10 +1,14 @@
-#insert "stdlib\fileIO.rab";
+/*
+struct statement declerations checkling:
+9
+10
+*/
 
-files.create("example.txt");
-files.rename("example.txt", "newName.txt");
-print(files.exists("newName.txt"));
-files.delete("newName.txt");
-print(files.exists("newName.txt"));
+struct example {
+    foo: i32;
+    bar: i8 = 32;
+}
 
-//files.createDir("examples");
-//files.deleteDirAndSubDir("examples");
+//let foobar = new(example);
+//foobar.far = 20;
+//print(foobar.far);

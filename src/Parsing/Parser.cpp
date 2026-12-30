@@ -338,6 +338,9 @@ std::unique_ptr<Statement> Parser::parseStatement() {
         return parseOpenStatement();
     }
 
+    if (check(TokenType::Struct)) {
+        return parseStructDefStatement();
+    }
     
     // Otherwise, treat it as an expression statement.
     auto expression = parseAddition();

@@ -24,6 +24,26 @@
 
 namespace rabil::detail {
 
+struct fieldMetadata {
+    std::string name;
+    ValueKind type;
+    llvm::Value* defaultValue;
+    // .containedKind is used for when a field is an array or ptr
+    ValueKind containedKind;
+    // .structName is used when the field is a struct reference itself and refers to the name of the struct the field is the type of
+    //std::string structName; not in alpha version of structs
+    bool usesDefault;
+};
+
+struct structMetadata {
+    llvm::StructType* structType;
+    std::vector<fieldMetadata> fields;
+    std::string name;
+};
+
+
+
+
 // LLVM's Value only describes the LLVM IR value. ValueKind keeps the source
 // language meaning that LLVM's types cannot always distinguish (for example,
 // both a string and a user pointer have LLVM type `ptr`)
@@ -42,6 +62,10 @@ public:
     // If the type is a void*, this holds the num of bytes allocated.
     llvm::Value* elementCount = nullptr;
     llvm::ArrayType* arrayType = nullptr;
+
+    // if the type is a ValueKind::Struct, we have to store the name of the struct the object is an instance of.
+    // I've decided to add this .structName field insted of reusing the containedKind field because containedKind is a ValueKind enum so it can't be modified to include user-defined types like structs.
+    std::string structName;
 
     // Most LLVM values have an unambiguous scalar kind. This constructor
     // keeps existing arithmetic and LLVM builder code simple; expressions
@@ -105,11 +129,12 @@ private:
     // it is then used at every var reference to reconstruct the TypedValue obj
     std::unordered_map<std::string, llvm::Value*> ptrVarElemCount;
 
-
+    // metadata for functions
     std::unordered_map<std::string, ValueKind> functionReturnKinds;
-    std::unordered_map<std::string, std::vector<FunctionParameterType>>
-        functionParameterTypes;
+    std::unordered_map<std::string, std::vector<FunctionParameterType>> functionParameterTypes;
 
+    // metadata for structs
+    std::unordered_map<std::string, structMetadata> structs;
 
     bool currentBlockIsTerminated() const;
     llvm::FunctionCallee getPrintf();
@@ -154,6 +179,7 @@ private:
     llvm::Value* generateNext(const NextStatement* nextStatement, llvm::BasicBlock* nextJump); 
     std::string generateNamespace(const NamespaceStatement& definition, std::string originalNamespace);
     llvm::Value* generateOpenStatement(const OpenStatement* definition);
+    void generateStructDef(const StructDefStatement* definition);
 
     llvm::Type* getFunctionType(const std::string& name);
     ValueKind getValueKind(const std::string& name) const;

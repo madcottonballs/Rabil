@@ -220,6 +220,7 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
     let userAge = example.FOO; // generates IR that moves a 0 constant into a newly allocated userAge
     ``` 
 ## file I/O
+- I suggest researching the fileIO library for stdlib functions covering file IO including file/dir creation, renaming, and deletion, as well as checking whether a certain path exists. 
 - open(|string fileName|, |string mode|) as |identifier fileVar| { |block| }
   - Is a statement.
   - Within the block, you can perform file I/O on the file.
@@ -258,6 +259,26 @@ To toggle inline suggestions, go to View > command palatte > search "inline sugg
   - Reads the entire contents of the file into a string or a newly allocated block of memory.
   - Under the hood, it gets the byte size of the file, allocates that space using malloc, then loads the data into the new memory block.
   - If textMode is enabled, it returns a string. If textMode is false, it returns a void ptr which is equivalent to a malloc with the contents of the file loaded in.
+
+## structs
+- struct |identifier name| { |identifier|: |typeRef|; |identifier|: |typeRef| = |default| }
+  - Structs are a custom user-defined-type that has fields.
+  - Fields may be any object, including instances of other structs.
+  - The struct definition may not be recursive.
+  - When a struct instance is created, it calls the equivalent of new() for all the fields unless they have a default value.
+  - The default value must resolve to be an integer with a matching type to it's corresponding type annotation. 
+  - If you're assigning an enum value as a default value, you must annotate the type the enum value represents.
+  - Example:
+    ```
+    struct example {
+        foo: i32;
+        bar: i8 = 32;
+    }
+
+    let foobar = new(example);
+    foobar.foo = 20;
+    print(foobar.foo);
+    ```
 ## operators:
 
 - |value| == |value|

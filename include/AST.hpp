@@ -456,6 +456,21 @@ public:
           values(values) {}
 };
 
+// This is temporary storage in the AST
+struct struct_fieldMetadata {
+    std::string name;
+    std::string kind;
+    std::string containedKind;
+    bool usesDefault;
+    std::unique_ptr<Expression> defaultValue;
+};
+
+class StructDefStatement : public Statement {
+public:
+    std::string name;
+    std::vector<struct_fieldMetadata> fields;
+};
+
 
 enum class FunctionParameterKind {
     Scalar,

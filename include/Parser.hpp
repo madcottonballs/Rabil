@@ -72,7 +72,8 @@ private:
     std::unique_ptr<Statement> parseNextStatement();
     std::unique_ptr<Statement> parseNamespaceStatement();
     std::unique_ptr<Statement> parseEnumStatement();
-    std::unique_ptr<Statement> parseOpenStatement();    
+    std::unique_ptr<Statement> parseOpenStatement();
+    std::unique_ptr<Statement> parseStructDefStatement();        
     
     std::vector<std::unique_ptr<Statement>> helper_FindClosingCurly();
 

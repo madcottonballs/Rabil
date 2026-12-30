@@ -16,12 +16,23 @@ std::string rabil::detail::CodeGenerator::generateNamespace(const NamespaceState
         currentNamespace = originalNamespace + "." + definition.namespaceName;
     }
 
+     // Declare structs before namespaces because namespaces deeper nested may make use of structs
+    // but declare structs BEFORE functions because functions may use structs.
+    for (const auto& statement : definition.body) {
+        if (const auto* sdefinition =
+                dynamic_cast<const StructDefStatement*>(statement.get())) {
+            generateStructDef(sdefinition);
+        }
+    }
+
     for (const auto& statement : definition.body) {
         if (const auto* ndefinition =
                 dynamic_cast<const NamespaceStatement*>(statement.get())) {
             generateNamespace(*ndefinition, currentNamespace);
         }
     }
+
+
 
     
     // Declare functions first so forward calls and recursion can resolve.
@@ -50,6 +61,9 @@ std::string rabil::detail::CodeGenerator::generateNamespace(const NamespaceState
             continue;
         }
         if (dynamic_cast<const EnumStatement*>(statement.get())) {
+            continue;
+        }
+        if (dynamic_cast<const StructDefStatement*>(statement.get())) {
             continue;
         }
 
@@ -531,4 +545,37 @@ llvm::Value* rabil::detail::CodeGenerator::generateIfElse(const IfElseStatement*
     // control of the IR generation is then returned to the main loop
     builder.SetInsertPoint(mergeBlock);
     return returnValue;
+}
+
+void rabil::detail::CodeGenerator::generateStructDef(const StructDefStatement* definition) {
+    structMetadata structInst; // struct instance
+    structInst.name = definition->name;
+    // although the initial structType reference doesn't include the body types, the body types are collected in the loop and assigned at the end
+    structInst.structType = llvm::StructType::create(context, definition->name);
+
+    std::vector<llvm::Type*> structType_body;
+
+    size_t i = 0;
+    while (i < definition->fields.size()) {
+        // in this loop we need to copy and translate the packaged temp AST node emitted by the parser into long term metadata about this struct type 
+
+        const struct_fieldMetadata& ASTfield = definition->fields[i]; // shorthand
+
+        fieldMetadata IRfield;
+        IRfield.name = ASTfield.name;
+        IRfield.usesDefault = ASTfield.usesDefault;
+        IRfield.type = getValueKind(ASTfield.kind);
+        IRfield.containedKind = getValueKind(ASTfield.containedKind);
+        IRfield.defaultValue = generateExpression(*(ASTfield.defaultValue));
+
+        structType_body.push_back(getFunctionType(ASTfield.kind)); // add to the structInst.structType
+
+        structInst.fields.push_back(IRfield); // add the translated field to 
+        
+        i++;
+    }
+
+    structInst.structType->setBody(structType_body, false); // 'false' disables byte packing 
+
+    structs.emplace(definition->name, structInst);
 }

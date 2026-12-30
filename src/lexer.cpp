@@ -55,6 +55,8 @@ std::vector<Token> Lexer::closePreviousToken(std::vector<Token> tokens, std::str
         tokens.emplace_back(TokenType::Read, tokenBeingBuilt);
     } else if (tokenBeingBuilt == "cmd") {
         tokens.emplace_back(TokenType::Cmd, tokenBeingBuilt);
+    } else if (tokenBeingBuilt == "struct") {
+        tokens.emplace_back(TokenType::Struct, tokenBeingBuilt);
 //========================================= Operators =========================================
     } else if (tokenBeingBuilt == "->") {
         tokens.emplace_back(TokenType::Arrow, tokenBeingBuilt);

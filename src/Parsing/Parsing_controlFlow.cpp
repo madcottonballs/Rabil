@@ -478,3 +478,74 @@ std::unique_ptr<Statement> Parser::parseNextStatement() { // correct syntax: nex
 
     return std::make_unique<NextStatement>(); 
 }
+
+std::unique_ptr<Statement> Parser::parseStructDefStatement() {
+/* correct syntax
+struct example {
+    foo: i32;
+    bar: i8 = 32;
+}
+*/
+    auto definition = std::make_unique<StructDefStatement>();
+
+    advance(); // consume 'struct'
+
+    if (!check(TokenType::Identifier)) {
+        reportParserError("Expected 'struct |identifier| { }' however the identifier was not found.");
+    }
+
+    definition->name = advance().value;
+
+    if (!match(TokenType::LeftCurly)) {
+        reportParserError("Expected 'struct |identifier| { }' however the opening curly bracket was not found.");
+    }
+
+    while (true) { // each loop iteration processes one line of fields
+        struct_fieldMetadata field;
+
+        if (match(TokenType::RightCurly)) {
+            break;
+        }
+        
+        if (!check(TokenType::Identifier)) {
+            reportParserError("Expected struct.field decleration syntax to be either \"|identifier|: |typeRef|\" OR \"|identifier|: |typeRef| = |default|\", however neither syntax was found.");
+        }
+        field.name = advance().value;
+
+        if (!match(TokenType::Colon)) {
+            reportParserError("Expected struct.field decleration syntax to be either \"|identifier|: |typeRef|\" OR \"|identifier|: |typeRef| = |default|\", however neither syntax was found.");
+        }
+
+        if (!check(TokenType::TypeRef)) {
+            reportParserError("Expected struct.field decleration syntax to be either \"|identifier|: |typeRef|\" OR \"|identifier|: |typeRef| = |default|\", however neither syntax was found.");
+        }
+        field.kind = advance().value;
+
+        if (field.kind == "ptr" || field.kind == "array") {
+            reportParserError("A field in a struct decleration was of type ptr or array and those types arent supported yet for structs.");
+        }
+
+        if (match(TokenType::Semicolon)) {
+            field.usesDefault = false;
+            definition->fields.push_back(std::move(field)); // adds the field generated in the loop to the StructDefStatement we're building in the function
+            continue;
+        }
+
+        if (!match(TokenType::Assign)) {
+            reportParserError("Expected struct.field decleration syntax to be either \"|identifier|: |typeRef|\" OR \"|identifier|: |typeRef| = |default|\", however neither syntax was found.");
+        }
+
+        field.usesDefault = true;
+        field.defaultValue = parseAddition();
+
+        if (!match(TokenType::Semicolon)) {
+            reportParserError("Missing semicolon: Expected struct.field decleration syntax to be either \"|identifier|: |typeRef|\" OR \"|identifier|: |typeRef| = |default|\", however neither syntax was found.");
+        }
+
+        definition->fields.push_back(std::move(field)); // adds the field generated in the loop to the StructDefStatement we're building in the function
+        continue;
+    }
+
+    return definition;
+
+}

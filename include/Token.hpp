@@ -47,6 +47,7 @@ enum class TokenType {
     Write,
     Read,
     Cmd,
+    Struct,
 
     // Keywords/Operators
     And,
@@ -104,7 +105,8 @@ enum class ValueKind {
     Char,
     Ptr,
     Array,
-    Void
+    Void,
+    Struct
 };
 
 struct Token {

@@ -78,8 +78,18 @@ std::string CodeGenerator::generate(const Program& program) {
         llvm::Triple(llvm::sys::getDefaultTargetTriple())
     );
 
+    // Declare structs before namespaces because structs can be part of a function in a namespace
+    // but declare structs BEFORE functions because functions may use structs.
+    // This checks for structs not in a namespace
+    for (const auto& statement : program.statements) {
+        if (const auto* sdefinition =
+                dynamic_cast<const StructDefStatement*>(statement.get())) {
+            generateStructDef(sdefinition);
+        }
+    }
+    
     // check for namespace statements first because functions and variables will rely on knowing what namespace they're in 
-    // generateNamespace generates all functions and statements and namespaces in them
+    // generateNamespace generates all functions and statements and namespaces and structs in them
     std::string currentNamespace;
     for (const auto& statement : program.statements) {
         if (const auto* ndefinition =
@@ -128,7 +138,9 @@ std::string CodeGenerator::generate(const Program& program) {
         if (dynamic_cast<const EnumStatement*>(statement.get())) {
             continue;
         }
-
+        if (dynamic_cast<const StructDefStatement*>(statement.get())) {
+            continue;
+        }
 
         if (currentBlockIsTerminated()) {
             break;
